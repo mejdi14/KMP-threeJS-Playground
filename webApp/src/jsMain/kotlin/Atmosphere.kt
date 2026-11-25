@@ -52,20 +52,36 @@ void main() {
     sky += vec3(.22, .095, .019) * sunward;
 
     // The same sky plane stays in world orientation throughout the dolly.
-    vec2 plane = d.xz / (height + .26);
-    vec2 p = plane * vec2(2.15, 4.4) + vec2(13.5 + uTime * .017, 21.37);
-    vec2 billow = vec2(noise(p * .53 - 9.), noise(p * .65 + 3.));
-    p += (billow - .5) * 1.17;
-    float field = paperCloud(p);
-    float cloudMass = smoothstep(.49, .69, field);
-    float lightRim = max(field - paperCloud(p + vec2(-.21, .16)), 0.);
-    vec3 cloud = mix(uCloudShade, uCloudLit, smoothstep(.003, .135, lightRim + .048));
-    cloud += vec3(.155, .084, .023) * sunward;
-    float veil = smoothstep(.015, .16, height);
-    sky = mix(sky, cloud, cloudMass * veil * .97);
-
-    float cirrus = smoothstep(.645, .82, paperCloud(p * vec2(.49, 1.66) - 12.4));
-    sky = mix(sky, uCloudLit, cirrus * veil * .19);
+    // A bank of sunlit cumulus is built as overlapping lobes along the horizon.
+    // Cylindrical coordinates keep the cloud bank fixed on the hills during the dolly.
+    float az = atan(d.x, -d.z) + uTime*.0008;
+    vec2 q = vec2(az, d.y);
+    vec2 drift = vec2(paperCloud(q*37.),paperCloud(q*43.+12.))-.5;
+    q += .016*drift;
+    float dist = 8.;
+    float sunlit = 8.;
+    for (int i=-2;i<=2;i++) {
+        float cell = floor(az/.155)+float(i);
+        float h = hash(vec2(cell,9.));
+        float x = (cell+.35+.34*h)*.155;
+        float base = .012 + .025*sin(cell*.63);
+        float r = .050 + .108*hash(vec2(cell,12.));
+        vec2 local = (q-vec2(x,base))/vec2(1.25,1.);
+        dist = min(dist, length(local)-r);
+        sunlit = min(sunlit,length(local-vec2(-r*.20,r*.35))-r*.86);
+        vec2 smaller = local-vec2(-r*.80,-r*.12);
+        dist = min(dist,length(smaller)-r*.70);
+        sunlit = min(sunlit,length(smaller-vec2(-r*.12,r*.21))-r*.58);
+    }
+    float brush = paperCloud(q*vec2(94.,150.))-.5;
+    float bank = 1.-smoothstep(-.004,.004,dist+brush*.009);
+    float roll = 1.-smoothstep(-.020,.020,sunlit+brush*.038);
+    float bounced = smoothstep(.0,.16,q.y + .040*paperCloud(q*32.)-.025);
+    vec3 cloud = mix(uCloudShade,uCloudLit,.14+.77*roll*bounced);
+    cloud = mix(uHorizon,cloud,smoothstep(-.075,.09,d.y)*.90+.10);
+    sky = mix(sky,cloud,bank);
+    float highWisps = paperCloud(q*vec2(8.,55.)+vec2(7.,18.));
+    sky = mix(sky,uCloudLit,.21*smoothstep(.53,.76,highWisps)*smoothstep(.09,.35,d.y));
     gl_FragColor = vec4(sky, 1.);
 }
 """
@@ -115,10 +131,10 @@ class Atmosphere(scene: dynamic) {
             "fragmentShader" to SKY_FRAGMENT,
             "uniforms" to opts(
                 "uTime" to skyTime,
-                "uZenith" to opts("value" to make(three.Color, 0x659cba)),
-                "uHorizon" to opts("value" to make(three.Color, 0xd5e3d1)),
+                "uZenith" to opts("value" to make(three.Color, 0x388dbc)),
+                "uHorizon" to opts("value" to make(three.Color, 0xe1e7d7)),
                 "uCloudLit" to opts("value" to make(three.Color, 0xfff4df)),
-                "uCloudShade" to opts("value" to make(three.Color, 0xc2d0cc)),
+                "uCloudShade" to opts("value" to make(three.Color, 0xb1ccda)),
                 "uSun" to opts("value" to vec(-0.48, 0.54, 0.69).normalize())
             )
         ))

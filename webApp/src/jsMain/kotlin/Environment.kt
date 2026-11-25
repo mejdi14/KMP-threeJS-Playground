@@ -232,10 +232,15 @@ private fun dressedStone(
     landMeshObject(group, b, material, true)
 }
 
+private fun hamletLane(x: Double): Double = -13.2 + (x + 6.0) * .30 + sin(x * .52) * .53
+
 private fun terrain(group: dynamic) {
     val colors = listOf(0x819850, 0x6c9653, 0x4f784c, 0xa1ad63, 0x5d8e76, 0x82a59c).map(::landColor)
+    val stubble = landColor(0xcbb477)
+    val sunlitStubble = landColor(0xe1c688)
     val gravel = landColor(0xc1a384)
     val path = landColor(0xb39a7c)
+    val chalkLane = landColor(0xc9b394)
     val roadBase = landColor(0x8f887a)
     val earth = landColor(0x897858)
     val batch = LandMesh()
@@ -262,6 +267,18 @@ private fun terrain(group: dynamic) {
             var color = colors[0].mix(colors[1], patch).mix(colors[2], landStep(0.08, 0.37, fields) * (1.0 - fields) * 0.85)
             color = color.mix(colors[3], landStep(0.67, 0.94, fine) * 0.72)
             color = color.mix(colors[4], hillMix * (0.35 + 0.38 * patch))
+            val fieldU = x + z * .46 + sin(z * .21) * 2.1
+            val fieldV = z - x * .23 + sin(x * .33) * .95
+            val plot = (1.0 - landStep(3.2, 3.9, abs(fieldU + 11.3))) *
+                (1.0 - landStep(3.5, 4.4, abs(fieldV + 9.9)))
+            val secondPlot = (1.0 - landStep(3.2, 3.9, abs(fieldU + 18.1))) *
+                (1.0 - landStep(3.8, 4.7, abs(fieldV + 14.2)))
+            val swaths = .5 + .5 * sin(fieldV * 4.9 + sin(fieldU * .62) * .38)
+            color = color.mix(stubble.mix(sunlitStubble, .25 + .3 * swaths + .3 * patch),
+                min(.95, (plot + secondPlot * .82) * (.80 + fine * .22)))
+            val lane = (1.0 - landStep(.24, .51, abs(z - hamletLane(x) + (fine - .5) * .15))) *
+                landStep(-13.4, -11.5, x) * (1.0 - landStep(-4.5, -2.3, x))
+            color = color.mix(chalkLane, lane * (.62 + fine * .24))
             color = color.mix(colors[5], landStep(22.0, 62.0, -z) * 0.72)
             color = color.mix(earth, sitting * 0.66)
             color = color.mix(path, (1.0 - landStep(0.22, 0.57, abs(z - 0.73 + 0.02 * x))) * landStep(0.35, 1.35, x) * (1.0 - landStep(3.95, 4.7, x)) * 0.80)
@@ -281,7 +298,14 @@ private fun terrain(group: dynamic) {
         float grain = matNoise(p * vec2(57.0, 31.0));
         float daub = matNoise(p * 9.7 + (patches - .5)* .95);
         float strands = matNoise(p * vec2(7.0, 29.0));
+        float fieldU = p.x + p.y * .46 + sin(p.y * .21) * 2.1;
+        float fieldV = p.y - p.x * .23 + sin(p.x * .33) * .95;
+        float plot = (1.0 - smoothstep(3.2, 3.9, abs(fieldU + 11.3)))
+                   * (1.0 - smoothstep(3.5, 4.4, abs(fieldV + 9.9)));
+        float furrow = sin(fieldV * 15.5 + sin(fieldU * .62) * 1.2 + (patches - .5) * .84);
+        float stubble = matNoise(vec2(fieldU * 23.0, fieldV * 4.0));
         float score = .89 + .14 * patches + .09 * daub;
+        score *= 1.0 + plot * (smoothstep(-.24, .79, furrow) - .44) * (.13 + .14 * stubble);
         score += (grain - .52) * .19 * (1.0 - smoothstep(4.0,24.0,d));
         score += (strands-.5)*.11;
         diffuseColor.rgb *= score;
@@ -306,7 +330,14 @@ private fun plankMaterial(color: Int, vertical: Boolean, painted: Boolean = fals
                      length(streakP * vec2(1.45,1.0)))) * smoothstep(.74,.95,matHash(streakCell+2.2));
         float edge = .80+.26*grain + .12*fine - dent*.20 - knot*.46;
         diffuseColor.rgb *= edge*(.90+.21*stain);
-        ${if (painted) "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.155,.095,.049), dent*.62 + smoothstep(.72,.93,stain)*.35);" else ""}
+        float abrasion = matNoise(vec2(wood.x * 480.0, wood.y * 17.0));
+        float scratches = smoothstep(.75,.92,abrasion) * smoothstep(.49,.83,grain);
+        diffuseColor.rgb *= 1.0 + scratches*.19;
+        ${if (painted) """
+            float peel = smoothstep(.70,.89, matNoise(wood * vec2(109.0, 7.1)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.155,.095,.049),
+                dent*.51 + smoothstep(.72,.93,stain)*.23 + peel*.15);
+        """ else ""}
     """.trimIndent())
 }
 
@@ -386,6 +417,98 @@ private fun labelTexture(kind: String): dynamic {
         ctx.globalAlpha = rng.range(0.03, 0.3)
         ctx.fillStyle = if (kotlin.math.abs(i % 5) > 1) "#cab989" else "#613e2e"
         ctx.fillRect(rng.range(6.0, 505.0), rng.range(7.0, height.toDouble() - 7.0), rng.range(1.0, 9.0), rng.range(0.7, 2.6))
+    }
+    val texture = make(three.CanvasTexture, canvas)
+    texture.colorSpace = three.SRGBColorSpace
+    texture.anisotropy = 4
+    return texture
+}
+
+private fun travelPosterTexture(): dynamic {
+    val canvas = document.createElement("canvas").asDynamic()
+    canvas.width = 480
+    canvas.height = 700
+    val ctx = canvas.getContext("2d")
+    val rng = LandRandom(13942)
+    val cream = "#dfc599"
+    val petrol = "#2b514f"
+    val umber = "#874f3f"
+    fun polygon(color: String, vararg points: Int) {
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.moveTo(points[0], points[1])
+        for (i in 2 until points.size step 2) ctx.lineTo(points[i], points[i + 1])
+        ctx.closePath()
+        ctx.fill()
+    }
+    ctx.fillStyle = cream
+    ctx.fillRect(0, 0, 480, 700)
+    ctx.strokeStyle = umber
+    ctx.lineWidth = 3
+    ctx.strokeRect(13, 13, 454, 674)
+    ctx.lineWidth = 1
+    ctx.strokeRect(20, 20, 440, 660)
+    ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
+    ctx.fillStyle = umber
+    ctx.font = "bold 21px Georgia, serif"
+    ctx.fillText("PAR LE PETIT TRAIN", 240, 55)
+    ctx.fillStyle = petrol
+    ctx.font = "bold 66px Georgia, serif"
+    ctx.fillText("VAL DE RIVE", 240, 112, 408)
+    ctx.fillStyle = "#cba479"
+    ctx.fillRect(30, 165, 420, 406)
+    ctx.fillStyle = "#e8c994"
+    ctx.beginPath()
+    ctx.arc(320, 279, 85, 0, PI * 2)
+    ctx.fill()
+    polygon("#819284", 30, 373, 91, 339, 158, 328, 221, 363, 302, 351, 375, 306, 450, 324, 450, 571, 30, 571)
+    polygon("#5f796a", 30, 428, 105, 405, 166, 370, 238, 392, 309, 391, 380, 362, 450, 400, 450, 571, 30, 571)
+    polygon("#d9aa63", 30, 488, 104, 459, 195, 465, 271, 421, 328, 430, 396, 463, 450, 460, 450, 571, 30, 571)
+    polygon("#a15d44", 30, 537, 112, 491, 169, 485, 241, 467, 305, 472, 191, 500, 136, 530, 105, 571, 30, 571)
+    polygon("#ecd09b", 165, 571, 215, 535, 277, 520, 364, 481, 450, 469, 450, 482, 379, 490, 306, 530, 250, 548, 223, 571)
+    polygon(petrol, 321, 440, 324, 391, 331, 378, 337, 399, 336, 445)
+    polygon(petrol, 340, 444, 342, 404, 350, 381, 356, 400, 354, 446)
+    polygon(cream, 361, 444, 361, 420, 392, 417, 392, 449)
+    polygon(umber, 358, 424, 374, 407, 397, 422)
+    polygon(cream, 397, 452, 397, 431, 427, 428, 427, 454)
+    polygon(umber, 393, 435, 410, 419, 431, 433)
+    fun swallow(x: Double, y: Double, scale: Double, angle: Double) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(angle)
+        ctx.scale(scale, scale)
+        ctx.fillStyle = petrol
+        ctx.beginPath()
+        ctx.moveTo(-74, -29)
+        ctx.bezierCurveTo(-54, -22, -33, -20, -15, -8)
+        ctx.bezierCurveTo(-10, -11, -7, -17, 4, -16)
+        ctx.bezierCurveTo(13, -38, 39, -47, 65, -53)
+        ctx.bezierCurveTo(41, -39, 34, -21, 22, -8)
+        ctx.bezierCurveTo(17, 1, 14, 8, 5, 12)
+        ctx.lineTo(-9, 37)
+        ctx.lineTo(-10, 17)
+        ctx.lineTo(-26, 29)
+        ctx.lineTo(-19, 11)
+        ctx.bezierCurveTo(-35, 3, -43, -12, -74, -29)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+    }
+    swallow(152.0, 267.0, 1.04, -.19)
+    swallow(261.0, 226.0, .47, -.21)
+    swallow(336.0, 309.0, .34, .21)
+    ctx.fillStyle = umber
+    ctx.font = "bold 26px Georgia, serif"
+    ctx.fillText("L’ÉTÉ DANS LES COLLINES", 240, 609, 390)
+    ctx.fillStyle = petrol
+    ctx.font = "18px Georgia, serif"
+    ctx.fillText("LES TILLEULS  ·  SAINT-AUBIN", 240, 651)
+    for (i in 0 until 14500) {
+        ctx.globalAlpha = rng.range(.025, .20)
+        ctx.fillStyle = if (i % 5 == 2) "#704c3a" else cream
+        ctx.fillRect(rng.range(0.0, 480.0), rng.range(0.0, 700.0),
+            rng.range(.5, 5.0), rng.range(.55, 2.3))
     }
     val texture = make(three.CanvasTexture, canvas)
     texture.colorSpace = three.SRGBColorSpace
@@ -487,11 +610,11 @@ private fun shelter(group: dynamic) {
     val shelter = make(three.Group)
     shelter.name = "Les Tilleuls shelter and bench"
     group.add(shelter)
-    val structural = plankMaterial(0x674a37, true)
-    val trim = plankMaterial(0x526456, true, true)
-    val rail = plankMaterial(0x705641, false)
-    val seat = listOf(0x906c51, 0xa47c56, 0x815b42).map { plankMaterial(it, false) }
-    val boards = listOf(0x815f4a, 0x8d7156, 0x967459, 0x745b49, 0x725946, 0xa18162, 0x84675a)
+    val structural = plankMaterial(0x28585c, true, true)
+    val trim = plankMaterial(0x537c77, true, true)
+    val rail = plankMaterial(0x375d5c, false, true)
+    val seat = listOf(0xad783f, 0xbc884b, 0xc19054).map { plankMaterial(it, false) }
+    val boards = listOf(0x649a8c, 0x76a697, 0x7daa99, 0x6e9a8e, 0x719b8e, 0x85a99b, 0x659487)
         .map { plankMaterial(it, true) }
     val iron = matte(0x4d493e, 0.78)
     val hinge = matte(0x393a30, 0.79)
@@ -518,7 +641,7 @@ private fun shelter(group: dynamic) {
     val front = 0.665
     join(shelter, LandPoint(1.73, 1.68, -0.21), LandPoint(1.72, 2.18, 0.55), 0.107, structural)
     join(shelter, LandPoint(-1.62, 1.69, .39), LandPoint(-1.10, 2.13, .39), .092, structural)
-    join(shelter, LandPoint(1.69, 1.72, -1.28), LandPoint(1.26, 2.17, -1.28), .083, structural)
+    join(shelter, LandPoint(1.69, 1.72, -1.28), LandPoint(1.23, 2.17, -1.28), .083, structural)
     join(shelter, LandPoint(-1.61, 1.72, -1.28), LandPoint(-1.10, 2.17, -1.28), .086, structural)
     val fascia = beam(shelter, rail, LandPoint(0.0, 2.11, front), LandPoint(3.93, 0.145, 0.114))
     fascia.rotation.z = 0.004
@@ -532,17 +655,19 @@ private fun shelter(group: dynamic) {
 
     roof(shelter)
 
-    // The header caps the siding, with a small gap left at each end.
+    // The wainscot runs under the opening. The right bay carries the noticeboard.
     for (i in 0..19) {
         val x = -1.549 + i * 0.163
-        val height = rng.range(1.78, 1.84)
-        val plank = beam(shelter, boards[rng.index(boards.size)], LandPoint(x, 0.146 + height * 0.5, -1.30), LandPoint(rng.range(0.149, 0.163), height, rng.range(0.062, 0.081)))
-        plank.rotation.z = rng.range(-0.009, 0.009)
-        plank.rotation.y = rng.range(-0.032, 0.032)
+        val height = if (i < 15) rng.range(.674, .700) else rng.range(1.83, 1.92)
+        val plank = beam(shelter, boards[rng.index(boards.size)],
+            LandPoint(x, .146 + height * .5, -1.30),
+            LandPoint(rng.range(.151, .161), height, rng.range(.062, .079)))
+        plank.rotation.z = rng.range(-.007, .007)
+        plank.rotation.y = rng.range(-.023, .023)
     }
-    for (y in listOf(0.176, 0.98, 1.97))
-        beam(shelter, rail, LandPoint(0.0, y, -1.235), LandPoint(3.25, 0.07, 0.074))
-    beam(shelter, rail, LandPoint(.009, 2.071, -1.279), LandPoint(3.06, .156, .083))
+    beam(shelter, rail, LandPoint(-.40, .853, -1.292), LandPoint(2.48, .052, .102))
+    beam(shelter, rail, LandPoint(.824, 1.424, -1.287), LandPoint(.071, 1.15, .102))
+    beam(shelter, rail, LandPoint(.01, 2.071, -1.279), LandPoint(3.29, .128, .098))
     for (i in 0..9) {
         val z = -1.229 + i * .156
         val height = rng.range(0.65, 0.81)
@@ -552,11 +677,11 @@ private fun shelter(group: dynamic) {
     join(shelter, LandPoint(-1.632, 0.91, -1.27), LandPoint(-1.632, 0.91, 0.40), 0.074, structural)
     for (i in 0..5) {
         val z = -1.22 + i * 0.171
-        val height = rng.range(.78, .92)
+        val height = rng.range(.65, .70)
         val panel = beam(shelter, boards[rng.index(boards.size)], LandPoint(1.68, 0.15 + height * 0.5, z), LandPoint(.066, height, .156))
         panel.rotation.x = rng.range(-0.016, 0.016)
     }
-    join(shelter, LandPoint(1.677, 1.031, -1.31), LandPoint(1.707, 1.031, -.27), .078, structural)
+    join(shelter, LandPoint(1.677, .85, -1.31), LandPoint(1.707, .85, -.27), .078, structural)
 
     // Separate hardwood slats, dark iron fasteners and irregular legs.
     for (i in 0..3) {
@@ -566,26 +691,32 @@ private fun shelter(group: dynamic) {
         for (x in listOf(-0.99, 1.03))
             beam(shelter, iron, LandPoint(x, .661, z), LandPoint(.019, .005, .02))
     }
-    for (i in 0..2) {
-        val back = beam(shelter, seat[(i + 1) % seat.size], LandPoint(0.005, 0.80 + i * 0.116, -0.422 - i * 0.024), LandPoint(2.76 + rng.range(-.02, .014), .101, .064))
+    for (i in 0..1) {
+        val back = beam(shelter, seat[(i + 1) % seat.size], LandPoint(0.005, 0.753 + i * 0.090, -0.422 - i * 0.024), LandPoint(2.76 + rng.range(-.02, .014), .101, .064))
         back.rotation.x = -0.160
         back.rotation.z = rng.range(-0.005, 0.006)
         for (x in listOf(-1.02, 1.02))
-            beam(shelter, iron, LandPoint(x, .80 + i * .116, -.384 - i * .024), LandPoint(.025, .018, .007))
+            beam(shelter, iron, LandPoint(x, .753 + i * .090, -.384 - i * .024), LandPoint(.025, .018, .007))
     }
     beam(shelter, rail, LandPoint(0.0, 0.48, -.075), LandPoint(2.43, .12, .087))
     for (x in listOf(-1.055, 1.068)) {
         join(shelter, LandPoint(x + .026, .05, .092), LandPoint(x, .63, .026), .104, structural)
-        join(shelter, LandPoint(x - .036, .05, -.360), LandPoint(x, 1.10, -.510), .117, structural)
-        join(shelter, LandPoint(x, .425, -.40), LandPoint(x, .526, .075), .072, structural)
+        join(shelter, LandPoint(x - .036, .05, -.386), LandPoint(x, .88, -.548), .101, structural)
+        join(shelter, LandPoint(x, .425, -.44), LandPoint(x, .526, .075), .072, structural)
     }
 
-    val schedulePosition = LandPoint(0.73, 1.53, -1.245)
-    beam(shelter, rail, schedulePosition, LandPoint(.48, .52, .054))
-    rectanglePanel(shelter, labelTexture("schedule"), .411, .446, schedulePosition + LandPoint(0.0, 0.0, .029))
-    val plaquePosition = LandPoint(-.205, 2.049, front + .075)
-    beam(shelter, structural, plaquePosition, LandPoint(.855, .359, .041))
-    rectanglePanel(shelter, labelTexture("station"), .825, .339, plaquePosition + LandPoint(0.0, 0.0, .025))
+    val posterPosition = LandPoint(1.136, 1.492, -1.245)
+    val posterMount = beam(shelter, rail, posterPosition, LandPoint(.478, .678, .031))
+    posterMount.rotation.z = -.016
+    val poster = rectanglePanel(shelter, travelPosterTexture(), .441, .642,
+        posterPosition + LandPoint(0.0, 0.0, .018))
+    poster.rotation.z = -.016
+    val timetable = rectanglePanel(shelter, labelTexture("schedule"), .21, .229,
+        LandPoint(1.374, 1.025, -1.254))
+    timetable.rotation.z = .028
+    val plaquePosition = LandPoint(-.71, 1.925, -1.15)
+    beam(shelter, structural, plaquePosition, LandPoint(.86, .246, .041))
+    rectanglePanel(shelter, labelTexture("station"), .84, .230, plaquePosition + LandPoint(0.0, 0.0, .025))
     for (x in listOf(-1.34, 1.40)) {
         val base = LandPoint(x, -.037, .27 + rng.range(-.045, .072))
         dressedStone(shelter, base, LandPoint(.29, .106, .24), stoneColors[rng.index(stoneColors.size)], rng, stone, .74)
@@ -605,55 +736,141 @@ private fun shelter(group: dynamic) {
     dressedStone(stop, LandPoint(.014, -.015, .0), LandPoint(.23, .105, .20), stoneColors[1], rng, stone)
 }
 
-private fun utilityLines(group: dynamic) {
-    val support = plankMaterial(0x786450, true)
-    val insulator = matte(0x697e75, .72)
-    val cord = make(three.LineBasicMaterial, opts("color" to 0x58574f, "transparent" to true, "opacity" to 0.76))
-    val coords = listOf(
-        LandPoint(5.45, 3.71, -2.83),
-        LandPoint(-.90, 3.56, -8.7),
-        LandPoint(-6.45, 3.46, -15.8),
-        LandPoint(-12.4, 3.09, -22.7),
-        LandPoint(-19.9, 2.80, -30.9),
-        LandPoint(-27.2, 2.62, -39.20)
-    )
-    val cableEnds = mutableListOf<LandPoint>()
-    for ((i, pos) in coords.withIndex()) {
-        val y = landHeight(pos.x, pos.z)
-        val h = pos.y
-        val b = LandPoint(pos.x, y, pos.z)
-        val top = b + LandPoint(.045 * sin(i.toDouble()), h, .052 * cos(i.toDouble()))
-        val pole = mesh(make(three.CylinderGeometry, .039, .088, h, 8), support)
-        pole.position.copy(((b + top) * .5).threeVector())
-        pole.quaternion.setFromUnitVectors(vec(0.0, 1.0, 0.0), (top - b).unit().threeVector())
-        pole.castShadow = i < 2
-        pole.receiveShadow = true
-        group.add(pole)
-        val arm = top + LandPoint(0.0, -.148, 0.0)
-        beam(group, support, arm, LandPoint(.73, .062, .063))
-        join(group, arm + LandPoint(-.25, .0, .0), arm + LandPoint(.0, -.21, .0), .036, support)
-        for (x in listOf(-.282, .282)) {
-            val peg = mesh(make(three.CylinderGeometry, .024, .033, .067, 8), insulator)
-            peg.position.copy((arm + LandPoint(x, .058, 0.0)).threeVector())
-            group.add(peg)
-        }
-        cableEnds.add(arm + LandPoint(0.0, .087, 0.0))
+private fun hamlet(group: dynamic) {
+    val batch = LandMesh()
+    val rng = LandRandom(63430)
+    val plaster = listOf(0xe0c7a0, 0xe5c9ad, 0xd7bd9e, 0xd6c3a5, 0xdbcda9).map(::landColor)
+    val clay = listOf(0x996c59, 0xa67861, 0xa16c55, 0x9c7665).map(::landColor)
+    val shutters = listOf(0x65817c, 0x8d8f77, 0x87816b).map(::landColor)
+    val foliage = listOf(0x537454, 0x617b59, 0x74895e, 0x627e68).map(::landColor)
+    val glass = landColor(0x555b55)
+    val mortar = landColor(0xb5a58a)
+    val shade = landColor(0x8c7763)
+    fun face(a: LandPoint, b: LandPoint, c: LandPoint, d: LandPoint, color: LandColor) {
+        fun point(p: LandPoint) = batch.point(p, color * rng.range(.93, 1.09))
+        batch.quad(point(a), point(b), point(c), point(d))
     }
-    for (j in 1 until cableEnds.size) {
-        for (x in listOf(-.282, .282)) {
-            val a = cableEnds[j - 1] + LandPoint(x, .014, 0.0)
-            val b = cableEnds[j] + LandPoint(x, .014, 0.0)
-            val points = (0..32).map { i ->
-                val t = i / 32.0
-                val p = a * (1.0 - t) + b * t
-                (p - LandPoint(0.0, sin(t * PI) * .48, 0.0)).threeVector()
-            }.toTypedArray()
-            val g = make(three.BufferGeometry)
-            g.setFromPoints(points)
-            val line = make(three.Line, g, cord)
-            group.add(line)
+    fun house(x: Double, z: Double, scale: Double, turn: Double) {
+        val y = landHeight(x, z) - .10
+        val w = rng.range(.44, .66)
+        val d = rng.range(.34, .48)
+        val wall = rng.range(.52, 1.03)
+        val crest = wall + rng.range(.24, .45)
+        val paint = plaster[rng.index(plaster.size)]
+        val tile = clay[rng.index(clay.size)]
+        val shutter = shutters[rng.index(shutters.size)]
+        fun p(u: Double, v: Double, q: Double) = LandPoint(
+            x + (u * cos(turn) + q * sin(turn)) * scale, y + v * scale,
+            z + (q * cos(turn) - u * sin(turn)) * scale
+        )
+        fun plane(x0: Double, y0: Double, x1: Double, y1: Double, depth: Double, color: LandColor) =
+            face(p(x0, y0, depth), p(x1, y0, depth), p(x1, y1, depth), p(x0, y1, depth), color)
+        plane(-w, -.20, w, wall, d, paint)
+        plane(-w, wall - .081, w, wall - .012, d + .006, shade.mix(paint, .38))
+        plane(-w, .010, w, .096, d + .004, mortar.mix(paint, .37))
+        face(p(-w, -.20, -d), p(-w, -.20, d), p(-w, wall, d), p(-w, wall, -d), paint * .83)
+        face(p(w, -.20, d), p(w, -.20, -d), p(w, wall, -d), p(w, wall, d), paint * .88)
+        for (side in listOf(-1.0, 1.0)) {
+            val gable = listOf(p(w * side, wall, d), p(w * side, wall, -d), p(w * side, crest, 0.0))
+            val indices = gable.map { batch.point(it, paint * .87) }
+            if (side > 0) batch.triangle(indices[0], indices[1], indices[2])
+            else batch.triangle(indices[1], indices[0], indices[2])
+        }
+        val e = w + .057
+        val lip = d + .062
+        val low = wall - .027
+        face(p(-e, low, lip), p(e, low, lip), p(e, crest, 0.0), p(-e, crest, 0.0), tile)
+        face(p(-e, crest, 0.0), p(e, crest, 0.0), p(e, low, -lip), p(-e, low, -lip), tile * .84)
+        for (column in listOf(-w * .48, w * .44)) {
+            val windowTop = wall - rng.range(.164, .198)
+            plane(column - .052, windowTop - .150, column + .052, windowTop, d + .006, glass)
+            plane(column - .104, windowTop - .156, column - .055, windowTop + .004, d + .007, shutter)
+            plane(column + .055, windowTop - .156, column + .104, windowTop + .004, d + .007, shutter)
+            plane(column - .085, windowTop - .168, column + .085, windowTop - .149, d + .014, paint * 1.05)
+        }
+        val door = rng.range(-w * .18, w * .18)
+        plane(door - .105, -.05, door + .105, .364, d + .010, mortar)
+        plane(door - .077, -.05, door + .077, .305, d + .013, shutter * .73)
+        plane(door - .008, -.05, door + .008, .30, d + .016, shutter * .87)
+        if (rng.next() > .34) {
+            val chimney = w * .56
+            plane(chimney - .055, crest - .15, chimney + .055, crest + .19, .14, shade.mix(paint, .48))
+            face(p(chimney + .055, crest - .15, .14), p(chimney + .055, crest - .15, .02),
+                p(chimney + .055, crest + .19, .02), p(chimney + .055, crest + .19, .14), paint * .72)
+            plane(chimney - .071, crest + .15, chimney + .071, crest + .208, .15, tile * .82)
         }
     }
+    fun crown(x: Double, z: Double, width: Double, height: Double, color: LandColor) {
+        val y = landHeight(x, z) - .075
+        val rings = doubleArrayOf(.03, .21, .49, .73, .91, 1.0)
+        val shape = doubleArrayOf(.39, .86, 1.0, .86, .56, .02)
+        val sides = 11
+        val bend = rng.range(-.35, .25) * width
+        val ridge = rng.range(0.0, PI)
+        val radius = DoubleArray(sides) { rng.range(.75, 1.17) }
+        var prev = IntArray(sides)
+        for (j in rings.indices) {
+            val t = rings[j]
+            val row = IntArray(sides) { i ->
+                val angle = i * PI * 2 / sides
+                val r = width * shape[j] * radius[i] *
+                    (1.0 + .24 * sin(angle * 3.0 + ridge + j * .71))
+                val lift = sin(angle * 2.0 + ridge + j * .88) * height * .11 * sin(t * PI)
+                batch.point(LandPoint(x + cos(angle) * r + bend * t * t, y + t * height + lift,
+                    z + sin(angle) * r * .8 + bend * .47 * t), color * rng.range(.71, 1.13))
+            }
+            if (j > 0) for (i in 0 until sides) {
+                val next = (i + 1) % sides
+                batch.quad(prev[i], row[i], row[next], prev[next])
+            }
+            prev = row
+        }
+    }
+    for ((x, z, scale) in listOf(
+        Triple(-6.00, -14.55, .67), Triple(-6.85, -15.20, .79), Triple(-7.35, -16.68, .59),
+        Triple(-7.65, -15.22, .52), Triple(-6.56, -17.82, .85), Triple(-7.75, -18.53, .66),
+        Triple(-8.83, -19.13, .65), Triple(-9.10, -20.04, .56)
+    )) {
+        house(x, z, scale, rng.range(-.38, .31))
+    }
+    for ((x, z) in listOf(-6.85 to -14.22, -5.88 to -15.11, -7.90 to -15.45,
+        -8.11 to -15.69, -6.28 to -17.46, -8.21 to -17.94, -9.32 to -19.6, -9.58 to -19.5)) {
+        val tint = foliage[rng.index(foliage.size)]
+        val height = rng.range(.67, 1.35)
+        crown(x, z, rng.range(.23, .39), height, tint)
+        crown(x - .13, z + .09, rng.range(.16, .28), height * rng.range(.43, .72), tint * .92)
+    }
+    for (i in 0..57) {
+        val x = -12.9 + i * .215
+        val z = -8.21 + sin(i * .084) * .81 + (x + 5.0) * .27
+        val h = .14 + .21 * landNoise(x * .91, z * .67)
+        crown(x, z + rng.range(-.13, .13), rng.range(.16, .28), h * rng.range(.72, 1.22),
+            foliage[rng.index(foliage.size)])
+    }
+    for (i in 0..39) {
+        val x = -12.3 + i * .20
+        val z = -16.54 + sin(i * .28) * .36
+        crown(x, z + rng.range(-.15, .15), rng.range(.21, .41),
+            rng.range(.13, .37), foliage[rng.index(foliage.size)])
+    }
+    for (i in 0..31) {
+        val x0 = -10.07 + i * .143
+        val x1 = x0 + rng.range(.124, .160)
+        val z0 = hamletLane(x0) - .40 + rng.range(-.033, .033)
+        val z1 = hamletLane(x1) - .40 + rng.range(-.033, .033)
+        val a = LandPoint(x0, landHeight(x0, z0) - .018, z0)
+        val b = LandPoint(x1, landHeight(x1, z1) - .018, z1)
+        val c = b + LandPoint(-.009, rng.range(.095, .175), -.024)
+        val d = a + LandPoint(.009, rng.range(.099, .174), -.024)
+        val stone = mortar.mix(plaster[rng.index(plaster.size)], rng.range(.10, .45))
+        face(a, b, c, d, stone * rng.range(.79, 1.02))
+        val depth = LandPoint(0.0, -.031, -.13)
+        face(d, c, c + depth, d + depth, stone * 1.08)
+    }
+    val material = make(three.MeshStandardMaterial,
+        opts("vertexColors" to true, "roughness" to .97))
+    val item = landMeshObject(group, batch, material)
+    item.name = "Limewashed hamlets and their field hedges"
 }
 
 class Environment(scene: dynamic) {
@@ -665,7 +882,7 @@ class Environment(scene: dynamic) {
         scene.add(landscape)
         terrain(landscape)
         shelter(landscape)
-        utilityLines(landscape)
+        hamlet(landscape)
         vegetation = Vegetation(landscape)
     }
 

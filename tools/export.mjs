@@ -93,6 +93,9 @@ async function connect(url) {
       const detail = message.params.exceptionDetails;
       logs.push(detail.exception?.description ?? detail.text);
     }
+    if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+      logs.push(message.params.args.map(arg => arg.value ?? arg.description ?? '').join(' '));
+    }
     const waiting = events.get(message.method);
     if (waiting) {
       events.delete(message.method);
@@ -208,6 +211,7 @@ function decodeDataUrl(url) {
 async function saveFrames(cdp, encoder, staging, indices, width, height) {
   for (const [position, frame] of indices.entries()) {
     const image = decodeDataUrl(await cdp.evaluate(`(${frameDataUrl})(${frame})`));
+    if (cdp.logs.length) throw new Error(cdp.logs.join('\n'));
     if (image.length < 24 || image.toString('hex', 0, 8) !== '89504e470d0a1a0a') {
       throw new Error(`Frame ${frame} is not a PNG.`);
     }

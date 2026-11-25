@@ -6,11 +6,11 @@ private val UP = LandPoint(0.0, 1.0, 0.0)
 private class MeadowWind {
     val time: dynamic = opts("value" to 0.0)
 
-    fun material(name: String, branch: Boolean, pigment: Boolean = false): dynamic {
+    fun material(name: String, branch: Boolean, pigment: Boolean = false, bark: Boolean = false): dynamic {
         val material = make(three.MeshStandardMaterial, opts(
             "color" to 0xffffff, "vertexColors" to true, "side" to three.DoubleSide, "roughness" to .94
         ))
-        patch(material, name, branch, pigment)
+        patch(material, name, branch, pigment || bark, bark)
         return material
     }
 
@@ -20,7 +20,7 @@ private class MeadowWind {
         return material
     }
 
-    private fun patch(material: dynamic, name: String, branch: Boolean, pigment: Boolean) {
+    private fun patch(material: dynamic, name: String, branch: Boolean, pigment: Boolean, bark: Boolean = false) {
         material.customProgramCacheKey = { name }
         material.onBeforeCompile = { shader: dynamic ->
             shader.uniforms.uBreezeClock = time
@@ -40,18 +40,35 @@ private class MeadowWind {
                 """.trimIndent())
             if (pigment) {
                 val fragment = shader.fragmentShader as String
+                val grain = if (bark) """
+                    vec3 p = vLeafPigment;
+                    float drift = .043*sin(p.y*3.4 + .48) + .019*sin(p.y*9.5 + p.z);
+                    vec2 across = p.xz - vec2(-2.61 - .08*max(0.0,p.y-1.2), -.67 - .085*p.y);
+                    float a = atan(across.y, across.x);
+                    float axis = a + drift + .018*sin(13.0*a + p.y*4.2);
+                    float channels = sin(axis*21.0 + .70*sin(a*5.0) + .37*sin(p.y*6.4+a));
+                    float incision = smoothstep(.70,.98,channels) *
+                        (.60 + .40*sin(p.y*18.0 + a*32.0 + sin(p.y*8.0)));
+                    float hairline = smoothstep(.82,.97,sin(axis*43.0 + sin(a*22.0 + p.y*6.0)));
+                    float moss = smoothstep(.49,.80,sin(a*8.0 + p.y*3.0) * sin(a*3.0 - p.y*4.4));
+                    moss *= smoothstep(-.60,.67,sin(axis*31.0 + sin(a*19.0) + p.y*20.0));
+                    float ridges = .94 + .14*sin(axis*13.0) + .12*sin(axis*25.0 + p.y*1.2);
+                    float flare = 1.0 - smoothstep(2.4,3.4,p.y);
+                    vec3 fissures = diffuseColor.rgb*max(.28, ridges-.49*incision-.18*hairline);
+                    vec3 patina = mix(fissures, vec3(.097,.102,.044), moss*.48);
+                    diffuseColor.rgb = mix(diffuseColor.rgb,patina,.65+.35*flare);
+                """.trimIndent() else """
+                    vec3 v = vLeafPigment;
+                    float p = sin(v.x*49.0 + sin(v.y*14.0)*1.6 + v.z*35.0)
+                             * sin(v.z*39.0 + sin(v.x*19.0)*1.7 + v.y*65.0);
+                    float shapes = sin(v.x*13.0 + v.y*12.0 + sin(v.z*9.0))
+                                 * sin(v.y*19.4 + v.z*11.0 + sin(v.x*14.0));
+                    float freckle = smoothstep(.25,.79,p + shapes*.54);
+                    diffuseColor.rgb = mix(diffuseColor.rgb*(.94+shapes*.06),
+                        diffuseColor.rgb*1.21 + vec3(.008,.008,.002),freckle*.69);
+                """.trimIndent()
                 shader.fragmentShader = "varying vec3 vLeafPigment;\n" +
-                    fragment.replace("#include <color_fragment>", """
-                        #include <color_fragment>
-                        vec3 v = vLeafPigment;
-                        float p = sin(v.x*49.0 + sin(v.y*14.0)*1.6 + v.z*35.0)
-                                 * sin(v.z*39.0 + sin(v.x*19.0)*1.7 + v.y*65.0);
-                        float shapes = sin(v.x*13.0 + v.y*12.0 + sin(v.z*9.0))
-                                     * sin(v.y*19.4 + v.z*11.0 + sin(v.x*14.0));
-                        float freckle = smoothstep(.25,.79,p + shapes*.54);
-                        diffuseColor.rgb = mix(diffuseColor.rgb*(.94+shapes*.06),
-                            diffuseColor.rgb*1.21 + vec3(.008,.008,.002),freckle*.69);
-                    """.trimIndent())
+                    fragment.replace("#include <color_fragment>", "#include <color_fragment>\n$grain")
             }
         }
     }
@@ -89,16 +106,16 @@ private fun ribbon(
 
 private fun leaf(
     batch: LandMesh, base: LandPoint, axis: LandPoint, sideDirection: LandPoint,
-    length: Double, width: Double, color: LandColor, bend: Double, cup: Double = .20
+    length: Double, width: Double, color: LandColor, bend: Double, cup: Double = .20, shoulder: Double = .38
 ) {
     val side = sideDirection.unit()
     val normal = side.cross(axis).unit()
     val a = batch.point(base, color * .73, bend * .86)
-    val r = batch.point(base + axis * (length * .38) + side * (width * .50), color * .91, bend)
+    val r = batch.point(base + axis * (length * shoulder) + side * (width * .50), color * .91, bend)
     val rr = batch.point(base + axis * (length * .68) + side * (width * .33), color * 1.02, bend)
     val d = batch.point(base + axis * length - normal * (width * cup * .55), color * 1.13, bend * 1.10)
     val ll = batch.point(base + axis * (length * .68) - side * (width * .33), color * .94, bend)
-    val l = batch.point(base + axis * (length * .38) - side * (width * .50), color * .85, bend)
+    val l = batch.point(base + axis * (length * shoulder) - side * (width * .50), color * .85, bend)
     val center = batch.point(base + axis * (length * .5) + normal * (width * cup), color, bend)
     batch.triangle(a, r, center)
     batch.triangle(center, r, rr)
@@ -117,11 +134,12 @@ private fun tube(
     seed: Int,
     sides: Int,
     wiggle: Double,
-    flex: Double = 0.0
+    flex: Double = 0.0,
+    fluted: Boolean = false
 ) {
     val points3 = points.map { it.threeVector() }.toTypedArray()
     val curve = make(three.CatmullRomCurve3, points3)
-    val sections = (points.size * 3).coerceAtLeast(4)
+    val sections = if (fluted) 72 else (points.size * 3).coerceAtLeast(4)
     fun fromCurve(t: Double): LandPoint {
         val p = curve.getPoint(t)
         return LandPoint(p.x as Double, p.y as Double, p.z as Double)
@@ -138,10 +156,14 @@ private fun tube(
         val side = tangent.cross(reference).unit()
         for (i in 0 until sides) {
             val a = TAU * i / sides + wiggle * sin(4.0 * t + .12 * seed)
-            val ridges = 1.0 + wiggle * (grooves[i] - 1.0) + wiggle * .12 * sin(a * 5 + t * 11.3)
+            val grain = if (fluted) {
+                val wave = a * 11.0 + sin(a * 3.0) * .56 + t * 4.6 + sin(t * 16.0 + a * 2.0) * .35
+                .22 * sin(wave) - .15 * ((sin(wave * 1.73) + 1.0) * .5).pow(5.0)
+            } else .0
+            val ridges = 1.0 + wiggle * (grooves[i] - 1.0) + wiggle * .12 * sin(a * 5 + t * 11.3) + grain
             val normal = reference * cos(a) + side * sin(a)
             val y = (.26 + .54 * grooves[i] + .18 * sin(t * 16.0 + i * .65) + normal.y * .14).coerceIn(.0, 1.0)
-            val dab = color.mix(tint, y) * (.99 + .15 * sin(a * 7.0 + t * 15.0))
+            val dab = color.mix(tint, y) * (.99 + .15 * sin(a * 7.0 + t * 15.0) + .84 * grain)
             rows[j][i] = batch.point(c + normal * (radiusAt(t) * ridges), dab, flex * t.pow(1.75))
         }
         if (j > 0) for (i in 0 until sides) {
@@ -158,64 +180,89 @@ private fun tube(
     }
 }
 
-private fun canopy(
-    bulk: LandMesh,
-    tips: LandMesh,
-    center: LandPoint,
-    radius: LandPoint,
-    palette: List<LandColor>,
-    rng: LandRandom,
-    count: Int,
-    texture: Double,
-    sway: Double
+private fun twig(
+    batch: LandMesh, start: LandPoint, end: LandPoint,
+    color: LandColor, width: Double, bendStart: Double, bendEnd: Double
 ) {
-    val seed = rng.range(0.0, 50.0)
-    val shadow = palette[0]
-    val green = palette[1 + rng.index(palette.size - 1)]
-    val highlight = palette[2 + rng.index(palette.size - 2)]
-    fun shape(d: LandPoint): LandPoint {
-        val field = sin(d.x * 7.2 + seed + sin(d.y * 4.8)) * sin(d.z * 6.3 - seed * 1.2)
-        val lobes = sin(d.x * 3.0 + d.z * 4.0 + seed) * sin(d.y * 4.2 + d.z * 3.1)
-        val bump = 1.0 + texture * (.052 * field + .13 * lobes)
-        return LandPoint(radius.x * d.x * bump, radius.y * d.y * bump, radius.z * d.z * bump)
-    }
-    val n = if (count > 40) 23 else 13
-    val m = if (count > 40) 15 else 8
-    val rows = Array(m + 1) { IntArray(n) }
-    val bottom = bulk.point(center + shape(UP * -1.0) * .89, shadow * .98, sway)
-    val top = bulk.point(center + shape(UP) * .89, green.mix(highlight,.34), sway)
-    for (j in 1 until m) {
-        val t = j / m.toDouble()
-        val phi = (t - .5) * PI
-        for (i in 0 until n) {
-            val a = i / n.toDouble() * TAU
-            val d = LandPoint(cos(phi) * cos(a), sin(phi), cos(phi) * sin(a))
-            val p = shape(d) * .89
-            val patch = landNoise((p.x + center.x) * 6.8 + seed + p.y * 3.9, (p.z + center.z) * 7.1)
-            val c = shadow.mix(green, (.13 + t * .76 + patch * .21).coerceIn(0.0, 1.0)).mix(highlight, t * t * patch * .33)
-            rows[j][i] = bulk.point(center + p, c, sway)
-        }
-        for (i in 0 until n) {
-            val k = (i + 1) % n
-            if (j == 1) bulk.triangle(bottom, rows[j][i], rows[j][k])
-            else bulk.quad(rows[j - 1][i], rows[j][i], rows[j][k], rows[j - 1][k])
-            if (j == m - 1) bulk.triangle(rows[j][i], top, rows[j][k])
-        }
-    }
+    val axis = (end - start).unit()
+    val side = axis.cross(LandPoint(.41, .53, .73)).unit() * width
+    val across = axis.cross(side)
+    val a = batch.point(start - side, color * .82, bendStart)
+    val b = batch.point(start + side, color, bendStart)
+    val c = batch.point(end + side * .63, color * 1.17, bendEnd)
+    val d = batch.point(end - side * .63, color, bendEnd)
+    batch.quad(a, b, c, d)
+    val e = batch.point(start - across, color * .89, bendStart)
+    val f = batch.point(start + across, color, bendStart)
+    val g = batch.point(end + across * .63, color * 1.11, bendEnd)
+    val h = batch.point(end - across * .63, color, bendEnd)
+    batch.quad(e, f, g, h)
+}
 
-    for (i in 0 until count) {
-        val y = -0.98 + (i + .5) / count * 1.97
-        val p = sqrt(1.0 - y * y)
-        val angle = i * 2.399963 + rng.range(-.39, .39)
-        val d = LandPoint(p * cos(angle), y, p * sin(angle))
-        val base = center + shape(d) * rng.range(.82, .97)
-        val around = LandPoint(cos(angle + 1.4), rng.range(.02, .70), sin(angle + 1.4))
-        val axis = (d * .58 + around * .8).unit()
-        val side = axis.cross(d + UP * .17).unit()
-        val k = landNoise(base.x * 5.7 + seed, base.z * 5.2) * .53 + y * .2
-        val color = green.mix(highlight, (k + .17 + rng.range(-.06, .14)).coerceIn(.0, 1.0)) * rng.range(.85, 1.10)
-        val l = rng.range(.080, .161) * (radius.x + radius.z) * .55
-        leaf(tips, base, axis, side, l, l * rng.range(.46, .71), color, sway, .24)
+private fun spray(
+    leaves: LandMesh, wood: LandMesh, base: LandPoint, reach: LandPoint, curl: Double,
+    length: Double, palette: List<LandColor>, tint: Double, sway: Double, rng: LandRandom,
+    pairs: Int, broad: Boolean, visiblePetioles: Boolean = false
+) {
+    val axis = reach.unit()
+    val side = LandPoint(-axis.z, .0, axis.x).unit()
+    val stem = palette[0].mix(palette[1], .30)
+    val mid = base + reach * .54 + UP * (curl * .16)
+    twig(wood, base, mid, stem, length * .032, sway * .42, sway * .78)
+    twig(wood, mid, base + reach + UP * curl, stem, length * .023, sway * .78, sway)
+    for (i in 0 until pairs) {
+        val u = (i + .47) / pairs
+        for (sign in -1..1 step 2) {
+            val t = (u + sign * .12 / pairs).coerceIn(.0, 1.0)
+            val anchor = base + reach * t + UP * (curl * t * t)
+            val leafAxis = (axis * (.36 + .67 * t) + side * (sign * rng.range(.54, 1.15)) +
+                UP * rng.range(-.66, .26)).unit()
+            val tilt = LandPoint(rng.range(-.58, .57), 1.0, rng.range(-.71, .72))
+            val right = leafAxis.cross(tilt).unit()
+            val bladeBase = anchor + leafAxis * (length * .11)
+            val localTint = (tint + .19 * t + rng.range(-.23, .16)).coerceIn(0.0, 1.0)
+            val dark = palette[rng.index(2)]
+            val light = palette[2 + rng.index(palette.size - 2)]
+            val color = dark.mix(light, localTint) * rng.range(.84, 1.13)
+            val bend = sway * (.46 + .54 * t)
+            val bladeLength = length * rng.range(.75, 1.23) * (1.04 - .40 * t * t)
+            if (visiblePetioles) twig(wood, anchor, bladeBase, stem, length * .012, bend, bend)
+            leaf(leaves, if (visiblePetioles) bladeBase else anchor, leafAxis, right, bladeLength, bladeLength * rng.range(.51, .78),
+                color, bend, .28, if (broad) .23 else .35)
+        }
+    }
+}
+
+private fun canopy(
+    bulk: LandMesh, tips: LandMesh, wood: LandMesh, center: LandPoint, radius: LandPoint,
+    palette: List<LandColor>, rng: LandRandom, count: Int, sway: Double
+) {
+    val size = (radius.x + radius.z) * .5
+    val rotation = rng.range(0.0, TAU)
+    val detailed = count >= 40
+    val fans = if (detailed) (8 + count / 12) else 5 + count / 3
+    val pairs = if (detailed) 5 else 4
+    for (i in 0 until fans) {
+        val angle = rotation + i * 2.399963 + rng.range(-.32, .34)
+        val height = rng.range(-.85, .99)
+        val wave = .73 + .25 * sin(angle * 3.0 + rotation) + rng.range(-.12, .10)
+        val base = center + LandPoint(cos(angle) * radius.x * .13, height * radius.y * .48,
+            sin(angle) * radius.z * .13)
+        val reach = LandPoint(cos(angle) * radius.x * wave, radius.y * height * .52,
+            sin(angle) * radius.z * wave)
+        val tint = (.43 + height * .23 - cos(angle) * .13 + rng.range(-.17, .16)).coerceIn(.12, .86)
+        spray(bulk, wood, base, reach * .74, radius.y * rng.range(-.15, .22),
+            size * rng.range(.30, .42), palette, tint * .68, sway * .72, rng, pairs, true)
+        val forkDirection = LandPoint(-sin(angle), 0.0, cos(angle))
+        val outer = base + reach * rng.range(.23, .57)
+        spray(tips, wood, outer, reach * rng.range(.58, .85) + forkDirection * (size * .26),
+            radius.y * rng.range(-.34, .24), size * rng.range(.14, .24), palette, tint,
+            sway, rng, pairs, true)
+        if (detailed) {
+            spray(tips, wood, base + reach * .24, reach * rng.range(.45, .71) - forkDirection * (size * .36),
+                -radius.y * rng.range(.03, .49), size * rng.range(.14, .22), palette, tint + .08,
+                sway * 1.04, rng, pairs, true)
+        }
     }
 }
 
@@ -225,7 +272,7 @@ private fun linden(group: dynamic, wind: MeadowWind) {
     val leaves = LandMesh()
     val dark = landColor(0x4b392c)
     val light = landColor(0x8b6a49)
-    val colors = listOf(0x4b683e, 0x577744, 0x6f8b50, 0x8a9c52, 0x9da861, 0xa1a655, 0x749a56, 0xb79d52).map(::landColor)
+    val colors = listOf(0x2e5146, 0x4a6e58, 0x73874f, 0x91a350, 0x9da861, 0xb8ad59, 0x749a65, 0xc1a65d).map(::landColor)
     val rng = LandRandom(79542)
     val trunk = listOf(
         LandPoint(-2.57, -.064, -.59), LandPoint(-2.62, .36, -.62),
@@ -234,7 +281,7 @@ private fun linden(group: dynamic, wind: MeadowWind) {
         LandPoint(-2.78, 3.24, -1.14), LandPoint(-3.06, 3.88, -1.34),
         LandPoint(-3.24, 4.53, -1.62)
     )
-    tube(bark, trunk, { t -> .242 * (1.0 - t).pow(1.22) + .07 * exp(-t * 20.0) + .036 }, dark, light, 41, 17, .92, .045)
+    tube(bark, trunk, { t -> .242 * (1.0 - t).pow(1.22) + .07 * exp(-t * 20.0) + .036 }, dark, light, 41, 56, .64, .045, fluted = true)
 
     for (j in 0..6) {
         val angle = j * TAU / 7.0 + rng.range(-.21, .24)
@@ -272,22 +319,210 @@ private fun linden(group: dynamic, wind: MeadowWind) {
             tube(bark, listOf(if (j < 2) knot else limb.end, mid, outer),
                 { t -> limb.width * .31 * (1.0 - t) + .004 }, dark, light, 817 + 5 * i + j, 6, .53, .12)
             val size = limb.spread * rng.range(.55, .88)
-            canopy(crown, leaves, outer + UP * rng.range(.06, .22),
+            canopy(crown, leaves, bark, outer + UP * rng.range(.06, .22),
                 LandPoint(size, size * rng.range(.45, .79), size * rng.range(.64, 1.09)),
-                colors, rng, 156, 1.05, .084 + .023 * j)
+                colors, rng, 126, .064 + .018 * j)
         }
     }
 
-    canopy(crown, leaves, trunk.last() + UP * .14, LandPoint(1.15, .70, 1.17), colors, rng, 134, 1.18, .16)
-    val m = landMeshObject(group, bark, wind.material("Linden wood", true), true)
+    canopy(crown, leaves, bark, trunk.last() + UP * .14, LandPoint(1.15, .70, 1.17), colors, rng, 134, .16)
+
+    val bough = listOf(trunk[4], LandPoint(-2.64, 2.51, -.18), LandPoint(-2.43, 2.96, .56),
+        LandPoint(-1.74, 3.08, .93), LandPoint(-.84, 2.97, 1.17))
+    tube(bark, bough, { t -> .098 * (1.0 - t).pow(1.18) + .006 },
+        dark, light, 561, 10, .76, .072)
+    for (i in 0..14) {
+        val t = i / 14.0
+        val side = if (i % 2 == 0) -1.0 else 1.0
+        val base = LandPoint(-2.56 + 1.70 * t, 2.79 + .30 * sin(t * PI), .29 + .87 * t)
+        val reach = LandPoint(rng.range(.25, .57), rng.range(-.26, -.11), side * rng.range(.15, .54))
+        val fork = base + reach * .53
+        spray(leaves, bark, base, reach, rng.range(-.33, -.12), rng.range(.115, .165),
+            colors, .66 + .22 * t, .087 + .068 * t, rng, 7, true, visiblePetioles = true)
+        spray(leaves, bark, fork, reach * .38 + LandPoint(-.19, -.13, .08 * side), -.13,
+            rng.range(.076, .11), colors, .60 + .29 * t, .106 + .060 * t, rng, 5, true, visiblePetioles = true)
+    }
+    val lowerBranch = listOf(LandPoint(-2.81, 2.09, -.86), LandPoint(-2.56, 2.40, -.60),
+        LandPoint(-2.15, 2.41, -.31), LandPoint(-1.71, 2.30, .20))
+    tube(bark, lowerBranch, { t -> .046 * (1.0 - t) + .005 }, dark, light, 688, 8, .65, .065)
+    for (i in 0..8) {
+        val t = i / 8.0
+        val side = if (i % 2 == 0) -1.0 else 1.0
+        val base = LandPoint(-2.53 + .80 * t, 2.38 + .053 * sin(t * PI) - .085 * t, -.57 + .74 * t)
+        val reach = LandPoint(rng.range(.17, .42), rng.range(-.12, -.04), side * rng.range(.10, .28))
+        spray(leaves, bark, base, reach, rng.range(-.21, -.089), rng.range(.082, .12),
+            colors, rng.range(.58, .89), .060 + .052 * t, rng, 5 + rng.index(2), true, visiblePetioles = true)
+    }
+
+    val fork = listOf(LandPoint(-2.60, 1.24, -.75), LandPoint(-2.51, 1.52, -.66),
+        LandPoint(-2.39, 1.81, -.44), LandPoint(-2.14, 1.91, -.26), LandPoint(-1.87, 1.82, .028))
+    tube(bark, fork, { t -> .099 * (1.0 - t).pow(1.38) + .006 },
+        dark, light, 694, 12, .68, .071)
+    tube(bark, listOf(fork[1], LandPoint(-2.47, 1.66, -.54), LandPoint(-2.41, 1.71, -.47)),
+        { t -> .059 * (1.0 - t).pow(1.35) + .012 }, dark, light, 701, 10, .78, .023)
+    for (i in 0..8) {
+        val t = i / 8.0
+        val side = if (i % 2 == 0) -1.0 else 1.0
+        val base = LandPoint(-2.34 + .49 * t, 1.84 + sin(t * PI) * .083 - .025 * t, -.40 + .45 * t)
+        val reach = LandPoint(rng.range(.095, .21), rng.range(-.097, -.026), side * rng.range(.099, .28))
+        val drop = rng.range(-.27, -.13)
+        spray(leaves, bark, base, reach, drop, rng.range(.072, .107), colors,
+            rng.range(.57, .82), .075 + .064 * t, rng, 4 + rng.index(3), true, visiblePetioles = true)
+    }
+
+    val m = landMeshObject(group, bark, wind.material("Linden wood", true, bark = true), true)
     m.name = "Flared linden trunk and branch network"
     m.customDepthMaterial = wind.depth("Linden wood", true)
     val c = landMeshObject(group, crown, wind.material("Linden foliage", true, true), true)
-    c.name = "Rounded foliage masses"
+    c.name = "Overlapping leaves inside the linden crown"
     c.customDepthMaterial = wind.depth("Linden foliage", true)
     val l = landMeshObject(group, leaves, wind.material("Linden leaves", true), true)
     l.name = "Individual linden leaves along the canopy edge"
     l.customDepthMaterial = wind.depth("Linden leaves", true)
+}
+
+private fun wisteria(group: dynamic, wind: MeadowWind) {
+    val vines = LandMesh()
+    val blossoms = LandMesh()
+    val rng = LandRandom(53836)
+    val stem = landColor(0x586343)
+    val palette = listOf(0x364e42, 0x567256, 0x778d59, 0x9da260, 0xb0a764).map(::landColor)
+    val violet = landColor(0x76638c)
+    val lavender = landColor(0xb3a2c5)
+    val cream = landColor(0xe8ddbc)
+    val plum = landColor(0x695572)
+    val eave = listOf(
+        LandPoint(-1.83, .41, .797), LandPoint(-1.73, .26, .808), LandPoint(-1.60, .35, .821),
+        LandPoint(-1.48, .45, .819), LandPoint(-1.32, .28, .822), LandPoint(-1.19, .34, .807),
+        LandPoint(-1.03, .22, .807), LandPoint(-.98, .27, .765),
+        LandPoint(1.31, .24, .804), LandPoint(1.46, .36, .797), LandPoint(1.57, .28, .807),
+        LandPoint(1.71, .39, .804), LandPoint(1.85, .30, .778), LandPoint(1.95, .19, .66)
+    )
+
+    val header = listOf(
+        LandPoint(-1.64, .58, -1.162), LandPoint(-1.52, .43, -1.194),
+        LandPoint(-1.40, .33, -1.186), LandPoint(-1.23, .24, -1.192),
+        LandPoint(.51, .27, -1.184), LandPoint(.64, .35, -1.180),
+        LandPoint(.76, .54, -1.189), LandPoint(.86, .28, -1.184),
+        LandPoint(1.48, .36, -1.200), LandPoint(1.63, .57, -1.159)
+    )
+    val hangers = eave + header
+    val lastAtPosition = setOf(7, eave.lastIndex, eave.size + 3, eave.size + 7, hangers.lastIndex)
+    for ((index, hanger) in hangers.withIndex()) {
+        val baseHeight = if (index < eave.size) 2.208 else 2.087
+        val behindSeat = index >= eave.size
+        val root = LandPoint(hanger.x, baseHeight + rng.range(-.022, .035), hanger.z)
+        val length = hanger.y
+        val drift = if (behindSeat) rng.range(-.12, .025) else rng.range(-.105, .14)
+        val lean = LandPoint(drift, -length, rng.range(.018, .075))
+        val shade = if (index % 4 == 2 || index == 10) cream else lavender
+        val dark = if (shade == cream) landColor(0xaaa77c) else violet
+        val curve = LandPoint(rng.range(-.064, .045), 0.0, rng.range(.038, .069))
+        var prior = root
+        var priorBend = .015
+        val nodes = (length * 31).toInt()
+        val turn = rng.range(0.0, TAU)
+        for (i in 1..nodes) {
+            val t = i.toDouble() / nodes
+            val anchor = root + lean * t + curve * sin(PI * t)
+            val flex = .016 + .112 * t * t
+            twig(vines, prior, anchor, stem, .0035 * (1.0 - .70 * t), priorBend, flex)
+            prior = anchor
+            priorBend = flex
+            val count = if (t < .61) 4 else 3
+            for (k in 0 until count) {
+                val angle = turn + i * 1.17 + TAU * k / count + rng.range(-.28, .28)
+                val radial = LandPoint(cos(angle), 0.0, sin(angle))
+                val outward = rng.range(.033, .064) * (1.0 - .55 * t)
+                val flower = anchor + radial * outward + UP * rng.range(-.017, .01)
+                val side = UP.cross(radial)
+                twig(vines, anchor, flower, stem, .0017, flex, flex)
+                val petalColor = dark.mix(shade, rng.range(.44, .99)) * rng.range(.90, 1.10)
+                val petalSize = rng.range(.033, .054) * (1.0 - .55 * t)
+                val flag = (radial * .78 + UP * .58).unit()
+                leaf(blossoms, flower, flag, side, petalSize, petalSize * .81, petalColor,
+                    flex, .42, .46)
+                for (sign in -1..1 step 2) {
+                    val wing = (radial * .87 + side * (sign * .46) - UP * .34).unit()
+                    leaf(blossoms, flower + radial * .006, wing, wing.cross(UP), petalSize * .91,
+                        petalSize * .50, petalColor.mix(dark, .21), flex, .51, .37)
+                }
+                leaf(blossoms, flower, (radial * .76 - UP * .55).unit(), side,
+                    petalSize * .66, petalSize * .32, petalColor.mix(plum, .28), flex, .45)
+            }
+        }
+
+        val direction = if (behindSeat && hanger.x in .51..1.0 || index % 2 != 0) -1.0 else 1.0
+        spray(vines, vines, root - UP * .03, LandPoint(direction * rng.range(.13, .26), -.072, .073),
+            rng.range(-.13, -.041), rng.range(.055, .078), palette, rng.range(.47, .81),
+            .041, rng, 3 + rng.index(3), false, visiblePetioles = true)
+        if (index !in lastAtPosition) {
+            val next = hangers[index + 1]
+            val elbow = root + LandPoint((next.x - hanger.x) * .52, .031, .016)
+            twig(vines, root, elbow, stem, .009, .017, .019)
+            twig(vines, elbow, LandPoint(next.x, baseHeight, next.z), stem, .008, .019, .017)
+        }
+    }
+    fun runner(points: List<LandPoint>, seed: Int, leaflets: Int, sideBias: Int) {
+        tube(vines, points, { t -> .009 * (1.0 - t * .81) }, stem * .72, stem * 1.29, seed, 5, .45, .049)
+        for (i in 0 until leaflets) {
+            val t = (i + rng.range(.09, .88)) / leaflets
+            val at = t * points.lastIndex
+            val j = at.toInt()
+            val u = at - j
+            val branch = points[j] * (1.0 - u) + points[j + 1] * u
+            val direction = if (sideBias != 0) sideBias.toDouble() else if (i % 3 != 1) -1.0 else 1.0
+            val reach = LandPoint(direction * rng.range(.075, .17), rng.range(-.12, .09), rng.range(.025, .12))
+            val flex = .015 + .033 * t
+            spray(vines, vines, branch, reach, rng.range(-.075, .018), rng.range(.040, .069),
+                palette, rng.range(.35, .82), flex, rng, 2 + rng.index(2), false, visiblePetioles = true)
+            if (i % 3 == 2) {
+                val curlRoot = branch + reach * .49
+                val turn = rng.range(0.0, TAU)
+                for (k in 0..1) {
+                    val scale = rng.range(.65, 1.17)
+                    val curl = List(6) { p ->
+                        val v = p / 5.0
+                        val r = (.047 - .031 * v) * scale
+                        val a = turn + v * TAU * (1.16 + .16 * k)
+                        curlRoot + LandPoint(cos(a) * r + direction * v * .035, -.041 * v + sin(a) * r, .019 * k + v * .073)
+                    }
+                    tube(vines, curl, { v -> .0021 * (1.0 - v * .70) }, stem, palette[2], seed + i * 2 + k, 4, .29, flex)
+                }
+            }
+        }
+    }
+
+    runner(listOf(
+        LandPoint(-1.86, .045, .53), LandPoint(-1.68, .37, .505), LandPoint(-1.51, .67, .496),
+        LandPoint(-1.519, .96, .436), LandPoint(-1.57, 1.20, .491), LandPoint(-1.72, 1.44, .499),
+        LandPoint(-1.65, 1.68, .512), LandPoint(-1.505, 1.90, .50), LandPoint(-1.42, 2.09, .473)
+    ), 70, 17, 0)
+    runner(listOf(
+        LandPoint(-1.91, -.01, .45), LandPoint(-1.79, .38, .372), LandPoint(-1.73, .59, .504),
+        LandPoint(-1.61, .89, .526), LandPoint(-1.53, 1.21, .485), LandPoint(-1.60, 1.46, .499)
+    ), 75, 9, -1)
+    runner(listOf(
+        LandPoint(-1.72, .845, -1.143), LandPoint(-1.62, 1.08, -1.166),
+        LandPoint(-1.53, 1.39, -1.151), LandPoint(-1.61, 1.68, -1.136), LandPoint(-1.51, 2.075, -1.178)
+    ), 88, 10, -1)
+    runner(listOf(
+        LandPoint(.80, .89, -1.175), LandPoint(.81, 1.17, -1.17),
+        LandPoint(.77, 1.48, -1.169), LandPoint(.84, 1.71, -1.172), LandPoint(.81, 1.92, -1.172),
+        LandPoint(.681, 2.078, -1.183)
+    ), 100, 10, -1)
+    runner(listOf(
+        LandPoint(1.72, .866, -1.169), LandPoint(1.53, 1.072, -1.174),
+        LandPoint(1.55, 1.34, -1.181), LandPoint(1.58, 1.65, -1.171), LandPoint(1.68, 1.88, -1.161),
+        LandPoint(1.53, 2.087, -1.17)
+    ), 110, 8, 1)
+
+    val foliage = landMeshObject(group, vines, wind.material("Wisteria vine", true), true)
+    foliage.name = "Wisteria runners and leaflets"
+    foliage.customDepthMaterial = wind.depth("Wisteria vine", true)
+    val clusters = landMeshObject(group, blossoms, wind.material("Wisteria petals", true), true)
+    clusters.name = "Ivory and lavender wisteria racemes"
+    clusters.customDepthMaterial = wind.depth("Wisteria petals", true)
 }
 
 private fun flower(
@@ -345,6 +580,7 @@ private fun grassAndFlowers(group: dynamic, wind: MeadowWind) {
     val daisy = landColor(0xf3dfae)
     val buttercup = landColor(0xe5b64d)
     val purple = landColor(0x8780a4)
+    val blush = landColor(0xc798a7)
     val center = landColor(0xc5923a)
     val grassStem = landColor(0x789354)
     val wheat = landColor(0xb6a16d)
@@ -388,7 +624,7 @@ private fun grassAndFlowers(group: dynamic, wind: MeadowWind) {
         LandPoint(-3.75, 1.14, .75), LandPoint(-3.13, 1.08, .63), LandPoint(-2.16, .85, .68),
         LandPoint(-3.56, 1.32, -.98), LandPoint(-2.64, 1.08, .18), LandPoint(-2.06, 1.05, -1.26),
         LandPoint(1.76, .75, -1.73), LandPoint(2.56, 1.08, -1.03), LandPoint(3.67, 1.12, -1.02),
-        LandPoint(4.17, 1.20, -.32), LandPoint(-.42, 1.12, -2.14), LandPoint(4.65, 1.45, 1.7),
+        LandPoint(4.17, 1.20, -.32), LandPoint(-1.72, .67, -2.16), LandPoint(4.65, 1.45, 1.7),
         LandPoint(1.87, 1.23, 5.32), LandPoint(.71, 1.15, 5.41), LandPoint(-.69, 1.26, 5.26)
     )
     for ((j, p) in patches.withIndex()) {
@@ -428,12 +664,94 @@ private fun grassAndFlowers(group: dynamic, wind: MeadowWind) {
         LandPoint(-2.05, 1.48, -.11), LandPoint(-1.87, 1.32, -.22)
     )
     for ((i, bunch) in roadsideFlowers.withIndex()) {
-        for (j in 0..3) {
-            val x = bunch.x + rng.range(-.12, .12)
-            val z = roadEdge(x) + bunch.z + rng.range(-.06, .05)
-            val species = if (i == 2 || i == 6) 2 else if (j == 1) 1 else 0
-            val color = when (species) { 0 -> daisy; 1 -> buttercup; else -> purple }
-            flower(blooms, x, z, bunch.y * rng.range(.72, 1.05), species, rng, color, center, grassStem)
+        val species = when (i) {
+            2, 6 -> 2
+            1, 5 -> 1
+            else -> 0
+        }
+        val pigment = when (species) {
+            0 -> daisy
+            1 -> buttercup
+            else -> purple.mix(blush, if (i == 2) .42 else .16)
+        }
+        for (j in 0..6) {
+            val turn = j * 2.399963 + rng.range(-.33, .29)
+            val radius = sqrt(j / 6.0)
+            val x = bunch.x + cos(turn) * radius * .16
+            val z = roadEdge(x) + bunch.z + sin(turn) * radius * .13
+            val height = bunch.y * rng.range(.81, 1.11) * (1.14 - radius * .40)
+            flower(blooms, x, z, height, species, rng, pigment, center, grassStem)
+        }
+    }
+    val towerFlowers = listOf(
+        LandPoint(-1.74, .80, .620), LandPoint(-1.91, .68, .558),
+        LandPoint(-1.57, .54, .591), LandPoint(-1.68, .63, .755),
+        LandPoint(-1.97, .53, .698)
+    )
+    for ((i, plant) in towerFlowers.withIndex()) {
+        val root = LandPoint(plant.x, landHeight(plant.x, plant.z) + .012, plant.z)
+        val lean = LandPoint(rng.range(-.12, .098), plant.y, rng.range(-.038, .047))
+        val flexible = .092
+        val middle = root + lean * .57 - LandPoint(lean.x * .21, .0, .0)
+        val crown = root + lean
+        twig(blooms, root, middle, grassStem, .007, .0, .027)
+        twig(blooms, middle, crown, grassStem, .0047, .027, flexible)
+        for (k in 0..5) {
+            val t = (k + .5) / 7.5
+            val stalk = if (t < .57) root + (middle - root) * (t / .57)
+                else middle + (crown - middle) * ((t - .57) / .43)
+            val angle = k * 2.399963 + i
+            val axis = LandPoint(cos(angle), rng.range(.15, .69), sin(angle)).unit()
+            val length = rng.range(.078, .145) * (1.14 - .67 * t)
+            leaf(blooms, stalk, axis, axis.cross(UP), length, length * .57,
+                grassStem * rng.range(.74, 1.11), .059 * t, .35)
+        }
+        if (i < 3) {
+            val pink = blush.mix(purple, i * .19)
+            for (k in 0..8) {
+                val t = .63 + k * .042
+                val stemNode = middle + (crown - middle) * ((t - .57) / .43)
+                val angle = k * 2.399963 + i * .73
+                val radial = LandPoint(cos(angle), .0, sin(angle))
+                val sideAxis = radial.cross(UP)
+                val neck = stemNode + radial * (.037 - t * .012)
+                val direction = (radial * .75 - UP * .50).unit()
+                val cross = sideAxis.cross(direction)
+                val flex = .107 * t * t
+                val length = (.115 - t * .063) * rng.range(.86, 1.10)
+                val throat = neck + direction * length
+                val pigment = pink.mix(daisy, rng.range(.06, .31))
+                twig(blooms, stemNode, neck, grassStem, .0028, flex, flex)
+                val n = 7
+                val collar = IntArray(n)
+                val lip = IntArray(n)
+                val centerBell = blooms.point(throat - direction * (length * .57), purple * .66, flex)
+                for (j in 0 until n) {
+                    val turn = j * TAU / n
+                    val spread = sideAxis * cos(turn) + cross * sin(turn)
+                    val shade = pigment * (.82 + .24 * cos(turn))
+                    collar[j] = blooms.point(neck + spread * .008, shade.mix(purple, .43), flex)
+                    lip[j] = blooms.point(throat + spread * (length * rng.range(.28, .41)), shade, flex)
+                }
+                for (j in 0 until n) {
+                    val next = (j + 1) % n
+                    blooms.quad(collar[j], collar[next], lip[next], lip[j])
+                    blooms.triangle(centerBell, lip[j], lip[next])
+                }
+            }
+        } else {
+            for (k in 0..11) {
+                val angle = k * 2.399963
+                val radius = sqrt(k / 11.0) * .111
+                val head = crown + LandPoint(cos(angle) * radius, .074 - radius * .31, sin(angle) * radius)
+                twig(blooms, crown - UP * .055, head, grassStem, .0016, flexible, flexible)
+                for (j in 0..5) {
+                    val petal = angle + j * TAU / 6
+                    val axis = LandPoint(cos(petal), .19, sin(petal)).unit()
+                    leaf(blooms, head, axis, axis.cross(UP), rng.range(.008, .016),
+                        .008, daisy * rng.range(.94, 1.10), flexible, .20, .33)
+                }
+            }
         }
     }
     val g = landMeshObject(group, meadow, wind.material("Meadow ribbon grasses", false))
@@ -443,16 +761,45 @@ private fun grassAndFlowers(group: dynamic, wind: MeadowWind) {
     f.customDepthMaterial = wind.depth("Roadside wildflowers", false)
 }
 
+private fun distantCrown(
+    batch: LandMesh, summit: LandPoint, radius: Double,
+    palette: List<LandColor>, seed: Int
+) {
+    val rng = LandRandom(seed)
+    val turn = rng.range(-.29, .62)
+    val spread = LandPoint(cos(turn), 0.0, sin(turn))
+    val depth = spread.cross(UP)
+    for (layer in 0..1) {
+        for (i in -2..2) {
+            val offset = i * radius * .235
+            val base = summit + spread * offset + depth * (radius * (.18 * layer + rng.range(-.17, .15))) -
+                UP * (radius * (.55 + .14 * abs(i) - .15 * layer))
+            val rise = radius * rng.range(.76, 1.10) * (1.0 - .070 * abs(i))
+            for (j in -2..2) {
+                val angle = j * .31 + i * .14 + rng.range(-.13, .14)
+                val axis = (UP * cos(angle) + spread * sin(angle) + depth * rng.range(-.23, .23)).unit()
+                val side = depth.cross(axis).unit()
+                val tint = (.13 + .21 * layer + rng.range(-.085, .23)).coerceIn(.0, 1.0)
+                val color = palette[rng.index(2)].mix(palette[2 + rng.index(palette.size - 2)], tint)
+                val size = rise * rng.range(.80, 1.21) * (1.0 - abs(j) * .08)
+                val anchor = base + spread * (radius * .052 * j) + UP * (radius * rng.range(-.07, .11))
+                leaf(batch, anchor, axis, side, size, radius * rng.range(.24, .39), color,
+                    .042 + .007 * layer, .24, rng.range(.34, .48))
+            }
+        }
+    }
+}
+
 private fun brush(group: dynamic, wind: MeadowWind) {
     val shapes = LandMesh()
     val tips = LandMesh()
     val trunks = LandMesh()
-    val colors = listOf(0x425a3c, 0x597442, 0x67804d, 0x7f914e, 0x8c9d5f, 0xa3a366).map(::landColor)
+    val colors = listOf(0x2d5149, 0x4b6e58, 0x678859, 0x7f9857, 0x8ca162, 0xa3a367).map(::landColor)
     val close = listOf(
         LandPoint(-5.38, 1.0, -.8), LandPoint(-4.37, .90, -2.11), LandPoint(-3.94, .66, -1.89),
-        LandPoint(-2.74, .75, -2.37), LandPoint(-1.30, .77, -2.59), LandPoint(-.65, .69, -3.7),
+        LandPoint(-2.74, .75, -2.37), LandPoint(-1.58, .47, -3.27), LandPoint(-.65, .31, -4.2),
         LandPoint(2.18, .71, -2.41), LandPoint(2.99, .52, -1.83), LandPoint(3.91, 1.0, -2.60),
-        LandPoint(4.71, .71, -3.05), LandPoint(1.79, .55, -4.63), LandPoint(.58, .63, -4.21),
+        LandPoint(4.71, .71, -3.05), LandPoint(1.79, .49, -4.63), LandPoint(.68, .36, -5.21),
         LandPoint(-1.36, .70, -5.67), LandPoint(-4.72, .83, -4.45), LandPoint(5.94, 1.29, -4.49)
     )
     val rng = LandRandom(73119)
@@ -463,12 +810,12 @@ private fun brush(group: dynamic, wind: MeadowWind) {
             val z = patch.z + sin(a) * rng.range(.24, .93) * patch.y
             val r = rng.range(.37, .75) * patch.y
             val p = LandPoint(x, landHeight(x, z) + r * rng.range(.65, .95), z)
-            canopy(shapes, tips, p, LandPoint(r * 1.03, r * .80, r * .86), colors, rng, 92, 1.06, .064)
+            canopy(shapes, tips, trunks, p, LandPoint(r * 1.03, r * .80, r * .86), colors, rng, 71, .064)
             for (k in 0..1) {
                 val side = LandPoint(cos(a + k + 1.7), .52 + .27 * k, sin(a + k + 1.7))
                 val lobes = r * rng.range(.38, .49)
-                canopy(shapes, tips, p + side * (r * .61), LandPoint(lobes, lobes * .84, lobes * 1.1),
-                    colors, rng, 41, 1.16, .065)
+                canopy(shapes, tips, trunks, p + side * (r * .61), LandPoint(lobes, lobes * .84, lobes * 1.1),
+                    colors, rng, 24, .065)
             }
         }
     }
@@ -493,15 +840,16 @@ private fun brush(group: dynamic, wind: MeadowWind) {
                 shade, sun, i + 242, if (z > -27.0) 6 else 4, .65, .038)
         }
         val r = rng.range(.48, .67) * h
-        canopy(shapes, tips, summit, LandPoint(r * rng.range(.89, 1.26), r * .85, r), farPalette, rng,
-            if (z < -23.0) 5 else 18, 1.30, .049)
+        canopy(shapes, tips, trunks, summit, LandPoint(r * rng.range(.89, 1.26), r * .85, r), farPalette, rng,
+            if (z < -23.0) 5 else 18, .049)
         val side = direction.cross(UP)
-        canopy(shapes, tips, summit + side * (.54 * r) + UP * (-.18 * r),
-            LandPoint(r * .68, r * .70, r * .68), farPalette, rng, 6, 1.35, .053)
+        canopy(shapes, tips, trunks, summit + side * (.54 * r) + UP * (-.18 * r),
+            LandPoint(r * .68, r * .70, r * .68), farPalette, rng, 6, .053)
         if (tree && i % 2 == 0) {
-            canopy(shapes, tips, summit + side * (-.62 * r) - UP * (.12 * r),
-                LandPoint(r * .68, r * .61, r * .75), farPalette, rng, 9, 1.35, .054)
+            canopy(shapes, tips, trunks, summit + side * (-.62 * r) - UP * (.12 * r),
+                LandPoint(r * .68, r * .61, r * .75), farPalette, rng, 9, .054)
         }
+        if (tree) distantCrown(shapes, summit, r, farPalette, 6070 + i)
     }
 
     val m = landMeshObject(group, shapes, wind.material("Meadow hedges", true, true), true)
@@ -544,6 +892,7 @@ internal class Vegetation(group: dynamic) {
 
     init {
         linden(group, wind)
+        wisteria(group, wind)
         grassAndFlowers(group, wind)
         brush(group, wind)
         gravel(group)
