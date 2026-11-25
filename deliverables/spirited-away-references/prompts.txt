@@ -1,0 +1,17 @@
+Spirited Away food-stall storyboard references
+Generation mode: built-in ImageGen.
+
+These generated images illustrate the proposed new walking shot in a hand-drawn look. Studio Ghibli's gallery contains the original feast still.
+https://www.ghibli.jp/works/chihiro/
+https://www.ghibli.jp/gallery/chihiro004.jpg
+
+01 Passing the feast
+Create one new 16:9 illustrated storyboard still for an imagined shot in Spirited Away (2001). The user wants the film's own setting and the recognizable film characters. Use the actual early spirit-town restaurant street, at the unattended wooden food stall where Chihiro Ogino's parents are eating. Use Chihiro in her opening outfit (white shirt with a broad green stripe, pink shorts, yellow sneakers, short brown ponytail) and Aogaeru, the small green frog attendant in his pale blue robe. Include her two human parents, in their original clothing, at the counter in the background, absorbed in the meal. Follow the original film character designs and art direction, with hand-drawn cel-animation characters and a richly painted background.
+
+Make this a new composition for the user's proposed shot. In the foreground Chihiro and Aogaeru are both walking screen-left in full-body side profile, side by side, with their feet unobstructed. The camera tracks laterally at their height, parallel to a flat row of old wooden Japanese food stalls, with narrow posts, deep shop interiors and paper lamps. On the right, the parents are visibly eating from plates of the film's overflowing food counter. The lanterns and rich warm food colors contrast with blue twilight and a quiet, uncanny street. One full-bleed image, no titles or subtitles.
+
+02 Walking under the lanterns
+Generate a second full-bleed 16:9 storyboard still for the same imagined Spirited Away scene. Input 1 is the previous storyboard and is the continuity reference for the character designs, cel animation shapes, film palette, painted market setting, lighting and camera. Keep Chihiro Ogino in her recognizable green-striped white shirt, pink shorts and yellow shoes, and Aogaeru the green frog bathhouse attendant in his pale blue robe. Both continue walking to screen-left in full-body side profile, with their heads and feet comfortably inside the frame. The frog walks right alongside her, slightly nearer the camera, in the same direction, now closer to being level with her as she briefly glances down. Give them different naturally readable walking poses from the input, with a passing step for Chihiro and clear webbed foot contact and arm swing on the frog.
+
+Track the camera a little farther along the spirit town's Japanese restaurant street, at the same height and distance, with the same painted wood stall row and gently unreal quiet. The camera sees directly across the lane. As they move, dark wood posts and hanging red paper lanterns slide past them, and steam rises behind the counter. The overflowing feast and her parents remain visible in the background in the right third, farther behind the walking pair. Same warm lantern light, blue twilight street, face shapes, colors, full-size silhouettes, and carefully drawn two-dimensional film look as the previous frame. Chihiro and Aogaeru are the only two foreground figures. No captions, subtitles, brand marks or multi-panel layout.
+
