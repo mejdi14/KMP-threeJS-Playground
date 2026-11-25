@@ -138,59 +138,10 @@ async function connect(url) {
   };
 }
 
-async function receive(request, limit) {
-  let size = 0;
-  const buffers = [];
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > limit) throw new Error('Capture payload exceeds the size limit.');
-    buffers.push(chunk);
-  }
-  return Buffer.concat(buffers, size);
-}
-
-function serve(dist, staging, capture) {
+function serve(dist) {
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url, 'http://127.0.0.1');
-      if (request.method === 'POST' && url.pathname === '/_capture/audio') {
-        const audio = await receive(request, 16 * 1024 * 1024);
-        if (audio.toString('ascii', 0, 4) !== 'RIFF' || audio.toString('ascii', 8, 12) !== 'WAVE') {
-          throw new Error('The film returned an invalid WAV soundtrack.');
-        }
-        await writeFile(join(staging, 'sound.wav'), audio);
-        response.writeHead(204).end();
-        return;
-      }
-      if (request.method === 'POST' && url.pathname === '/_capture/frame') {
-        const frame = Number(url.searchParams.get('index'));
-        if (!url.searchParams.has('index') || !Number.isInteger(frame)) throw new Error('Missing frame index.');
-        const image = await receive(request, 32 * 1024 * 1024);
-        if (image.length < 24 || image.toString('hex', 0, 8) !== '89504e470d0a1a0a') {
-          throw new Error(`Frame ${frame} is not a PNG.`);
-        }
-        if (image.readUInt32BE(16) !== capture.width || image.readUInt32BE(20) !== capture.height) {
-          throw new Error(`Frame ${frame} must be ${capture.width} × ${capture.height} pixels.`);
-        }
-        const write = capture.pending.then(async () => {
-          if (frame === capture.indices[capture.position - 1]) return;
-          const expected = capture.indices[capture.position];
-          if (frame !== expected) throw new Error(`Expected frame ${expected}, got ${frame}.`);
-          if (stills.has(frame)) await writeFile(join(staging, stills.get(frame)), image);
-          if (capture.encoder) {
-            const stream = capture.encoder.child.stdin;
-            await new Promise((written, reject) => stream.write(image, error => error ? reject(error) : written()));
-          }
-          capture.position++;
-          if (capture.position % 30 === 0 || capture.position === capture.indices.length) {
-            console.log(`Captured ${capture.position}/${capture.indices.length} frames`);
-          }
-        });
-        capture.pending = write.catch(() => {});
-        await write;
-        response.writeHead(204).end();
-        return;
-      }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         response.writeHead(405).end();
         return;
@@ -220,20 +171,6 @@ function serve(dist, staging, capture) {
   });
 }
 
-async function post(path, body) {
-  let response;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      response = await fetch(path, { method: 'POST', body, cache: 'no-store', signal: AbortSignal.timeout(30_000) });
-      break;
-    } catch (error) {
-      if (attempt === 3) throw new Error(`${path}: ${error.message}`, { cause: error });
-      await new Promise(retry => setTimeout(retry, 120 * (attempt + 1)));
-    }
-  }
-  if (!response.ok) throw new Error(`${path}: ${await response.text()}`);
-}
-
 async function openFilm() {
   const deadline = performance.now() + 90_000;
   while (!window.film && performance.now() < deadline) {
@@ -250,13 +187,41 @@ async function openFilm() {
   };
 }
 
-async function captureFrames(indices) {
-  for (const index of indices) {
-    window.film.drawFrame(index);
-    const png = await new Promise((resolveImage, reject) => {
-      window.film.canvas.toBlob(image => image ? resolveImage(image) : reject(new Error('Canvas PNG capture failed.')), 'image/png');
-    });
-    await post(`/_capture/frame?index=${index}`, png);
+function wavDataUrl() {
+  return new Promise((resolveAudio, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolveAudio(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(new Blob([window.film.wav()], { type: 'audio/wav' }));
+  });
+}
+
+function frameDataUrl(index) {
+  window.film.drawFrame(index);
+  return window.film.canvas.toDataURL('image/png');
+}
+
+function decodeDataUrl(url) {
+  return Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+}
+
+async function saveFrames(cdp, encoder, staging, indices, width, height) {
+  for (const [position, frame] of indices.entries()) {
+    const image = decodeDataUrl(await cdp.evaluate(`(${frameDataUrl})(${frame})`));
+    if (image.length < 24 || image.toString('hex', 0, 8) !== '89504e470d0a1a0a') {
+      throw new Error(`Frame ${frame} is not a PNG.`);
+    }
+    if (image.readUInt32BE(16) !== width || image.readUInt32BE(20) !== height) {
+      throw new Error(`Frame ${frame} must be ${width} × ${height} pixels.`);
+    }
+    if (stills.has(frame)) await writeFile(join(staging, stills.get(frame)), image);
+    if (encoder) {
+      const stream = encoder.child.stdin;
+      await new Promise((written, reject) => stream.write(image, error => error ? reject(error) : written()));
+    }
+    if ((position + 1) % 30 === 0 || position + 1 === indices.length) {
+      console.log(`Captured ${position + 1}/${indices.length} frames`);
+    }
   }
 }
 
@@ -281,11 +246,10 @@ async function main() {
   await stat(join(dist, 'index.html')).catch(() => { throw new Error(`Build the web application first. Missing ${join(dist, 'index.html')}`); });
   await mkdir(out, { recursive: true });
   const staging = await mkdtemp(join(out, '.capture-'));
-  let profile, chrome, cdp, server;
-  const capture = { indices: [], position: 0, width: 0, height: 0, encoder: null, pending: Promise.resolve() };
+  let profile, chrome, cdp, server, encoder;
   try {
     profile = await mkdtemp(join(tmpdir(), 'bus-stop-chrome-'));
-    server = serve(dist, staging, capture);
+    server = serve(dist);
     const listening = once(server, 'listening');
     server.listen(0, '127.0.0.1');
     await listening;
@@ -319,12 +283,14 @@ async function main() {
     }
     if (frameCount <= Math.max(...stills.keys())) throw new Error('The film is shorter than the selected stills.');
     console.log(`${width} × ${height} at ${fps} fps, ${frameCount} frames${renderer ? ` · ${renderer}` : ''}`);
-    capture.width = width;
-    capture.height = height;
-    capture.indices = values['stills-only'] ? [...stills.keys()] : Array.from({ length: frameCount }, (_, frame) => frame);
+    const indices = values['stills-only'] ? [...stills.keys()] : Array.from({ length: frameCount }, (_, frame) => frame);
     if (!values['stills-only']) {
-      await cdp.evaluate(`(${post})('/_capture/audio', window.film.wav())`);
-      capture.encoder = launch(process.env.FFMPEG ?? 'ffmpeg', [
+      const audio = decodeDataUrl(await cdp.evaluate(`(${wavDataUrl})()`));
+      if (audio.toString('ascii', 0, 4) !== 'RIFF' || audio.toString('ascii', 8, 12) !== 'WAVE') {
+        throw new Error('The film returned an invalid WAV soundtrack.');
+      }
+      await writeFile(join(staging, 'sound.wav'), audio);
+      encoder = launch(process.env.FFMPEG ?? 'ffmpeg', [
         '-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps),
         '-c:v', 'png', '-i', 'pipe:0', '-i', join(staging, 'sound.wav'),
         '-map', '0:v:0', '-map', '1:a:0', '-frames:v', String(frameCount),
@@ -333,32 +299,28 @@ async function main() {
         '-c:a', 'aac', '-b:a', '192k', '-t', String(frameCount / fps), '-movflags', '+faststart', join(staging, movie),
       ], ['pipe', 'ignore', 'pipe']);
     }
-    await cdp.evaluate(`(async () => {
-      const post = ${post};
-      await (${captureFrames})(${JSON.stringify(capture.indices)});
-    })()`);
-    if (capture.position !== capture.indices.length) throw new Error('Chrome returned an incomplete frame sequence.');
-    if (capture.encoder) {
-      capture.encoder.child.stdin.end();
-      const result = await capture.encoder.finished;
+    await saveFrames(cdp, encoder, staging, indices, width, height);
+    if (encoder) {
+      encoder.child.stdin.end();
+      const result = await encoder.finished;
       if (result.error || result.code !== 0) throw result.error ?? new Error(`FFmpeg failed.\n${result.diagnostics}`);
     }
     const stillDir = join(out, 'stills');
     await mkdir(stillDir, { recursive: true });
     for (const name of stills.values()) await rename(join(staging, name), join(stillDir, name));
-    if (capture.encoder) {
+    if (encoder) {
       await rename(join(staging, movie), join(out, movie));
       console.log(join(out, movie));
     }
     console.log(stillDir);
   } catch (error) {
-    const diagnostics = capture.encoder?.diagnostics;
+    const diagnostics = encoder?.diagnostics;
     if (diagnostics) console.error(diagnostics);
     throw error;
   } finally {
     cdp?.close();
     server?.close();
-    await Promise.all([stop(chrome), stop(capture.encoder)]);
+    await Promise.all([stop(chrome), stop(encoder)]);
     if (profile) await rm(profile, { recursive: true, force: true });
     await rm(staging, { recursive: true, force: true });
   }
