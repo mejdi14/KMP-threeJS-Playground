@@ -1,3 +1,5 @@
+package island
+
 import org.khronos.webgl.Float32Array
 import org.khronos.webgl.Uint32Array
 import kotlin.math.PI

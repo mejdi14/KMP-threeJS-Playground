@@ -1,5 +1,7 @@
 @file:Suppress("NOTHING_TO_INLINE", "UNCHECKED_CAST_TO_EXTERNAL_INTERFACE")
 
+package island
+
 @JsModule("three")
 @JsNonModule
 external val THREE: dynamic

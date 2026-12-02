@@ -247,7 +247,7 @@ async function main() {
     ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'chromium');
   const dist = resolve(values.dist);
   const out = resolve(values.out);
-  await stat(join(dist, 'index.html')).catch(() => { throw new Error(`Build the web application first. Missing ${join(dist, 'index.html')}`); });
+  await stat(join(dist, 'film.html')).catch(() => { throw new Error(`Build the web application first. Missing ${join(dist, 'film.html')}`); });
   await mkdir(out, { recursive: true });
   const staging = await mkdtemp(join(out, '.capture-'));
   let profile, chrome, cdp, server, encoder;
@@ -267,7 +267,7 @@ async function main() {
     cdp = await connect(await browserSocket(profile, chrome));
     await cdp.call('Page.enable');
     await cdp.call('Runtime.enable');
-    const url = `http://127.0.0.1:${server.address().port}/?capture=1`;
+    const url = `http://127.0.0.1:${server.address().port}/film.html?capture=1`;
     await Promise.all([
       cdp.waitFor('Page.loadEventFired'),
       cdp.call('Page.navigate', { url }).then(navigation => {

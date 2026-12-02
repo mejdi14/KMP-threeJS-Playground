@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#151b15">
+    <meta name="description" content="A five-second procedural animated short set at a countryside bus stop.">
+    <title>The Wind at the Bus Stop</title>
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="film.js"></script>
+</head>
+<body data-page="film">
+    <main class="theatre">
+        <header class="title">
+            <a class="back" href="index.html">← Island diorama</a>
+            <h1>The Wind at the Bus Stop</h1>
+        </header>
+        <section class="player" aria-label="Film player">
+            <div class="screen" id="screen">
+                <canvas id="film-view" aria-label="A young boy and an orange cat at a countryside bus stop"></canvas>
+                <p id="status" role="status">Preparing the scene…</p>
+            </div>
+            <div class="transport">
+                <button type="button" class="play" id="play" aria-label="Play film" data-playing="false" disabled><span aria-hidden="true"></span></button>
+                <button type="button" class="icon" id="restart" aria-label="Restart film" title="Restart film" disabled>↺</button>
+                <input id="timeline" type="range" min="0" max="5" value="0" step="any" aria-label="Film timeline" disabled>
+                <output id="clock" for="timeline">0.00 / 5.0 s</output>
+                <button type="button" class="sound" id="sound" aria-label="Sound" aria-pressed="true" disabled>Sound on</button>
+                <button type="button" class="icon fullscreen" id="fullscreen" aria-label="Full screen" title="Full screen" disabled>⛶</button>
+            </div>
+        </section>
+    </main>
+    <noscript>JavaScript is required to render the film.</noscript>
+</body>
+</html>

@@ -1,3 +1,5 @@
+package island
+
 /**
  * Shader patches layered onto three's standard materials.
  *

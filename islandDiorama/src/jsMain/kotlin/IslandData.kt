@@ -1,3 +1,5 @@
+package island
+
 import kotlinx.browser.window
 import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Float32Array

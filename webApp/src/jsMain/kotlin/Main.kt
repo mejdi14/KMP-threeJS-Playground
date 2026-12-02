@@ -3,7 +3,12 @@ import kotlin.math.roundToInt
 private val browser: dynamic = js("window")
 private val document: dynamic = js("document")
 
+/** One bundle, two pages: the island home screen (index.html) and the film player (film.html). */
 fun main() {
+    if (document.body.dataset.page == "film") startFilm() else startHome()
+}
+
+private fun startFilm() {
     try {
         val capture = (browser.location.search as String).contains("capture=1")
         document.body.classList.toggle("capture", capture)

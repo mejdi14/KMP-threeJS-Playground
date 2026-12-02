@@ -21,9 +21,21 @@ body {
 }
 
 .title {
+    position: relative;
     margin: 0 0 clamp(.8rem, 2.1vh, 1.55rem);
     text-align: center;
 }
+
+.back {
+    display: inline-block;
+    margin-bottom: .6rem;
+    color: #cdbf9f;
+    font-size: .9rem;
+    text-decoration: none;
+}
+
+.back:hover, .back:focus-visible { color: #f3e7ce; text-decoration: underline; }
+
 
 h1 {
     margin: 0;

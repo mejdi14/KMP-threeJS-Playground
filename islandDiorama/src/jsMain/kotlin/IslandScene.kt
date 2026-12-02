@@ -1,3 +1,5 @@
+package island
+
 import org.khronos.webgl.Float32Array
 import org.khronos.webgl.Int16Array
 import org.khronos.webgl.Uint32Array
@@ -8,7 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Builds the exported island into a three scene: terrain, props, instanced planting, water. */
-class IslandScene(private val scene: dynamic, private val data: IslandData) {
+class IslandScene(private val scene: dynamic, private val data: IslandData, private val rimColor: Int = 0xd8fbf3) {
 
     /** Called every frame with the animation frame number (30 per second, like the Blender drivers). */
     val animated = mutableListOf<(Double) -> Unit>()
@@ -236,7 +238,7 @@ class IslandScene(private val scene: dynamic, private val data: IslandData) {
             sides.add(p)
         }
         val edges = jsNew(THREE.LineSegments, jsNew(THREE.EdgesGeometry, jsNew(THREE.BoxGeometry, e * 2, h, e * 2)),
-            jsNew(THREE.LineBasicMaterial, jsObj { this.color = 0xd8fbf3; transparent = true; opacity = 0.55 }))
+            jsNew(THREE.LineBasicMaterial, jsObj { this.color = rimColor; transparent = true; opacity = 0.55 }))
         edges.position.y = b / 2
         sides.add(edges)
         scene.add(sides)
