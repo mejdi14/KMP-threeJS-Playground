@@ -146,11 +146,17 @@ def frame_from_up(up, yaw):
     return np.stack([x2, y2, up], axis=2)  # columns are the local axes
 
 
-def instance(base_v, base_f, R, T, S=None):
+RECORD = []   # (tag, base_v, base_f, R, T, S) for every tagged instancing call, used by the web export
+
+
+def instance(base_v, base_f, R, T, S=None, tag=None):
     """Copy a mesh (base_v (n,3), base_f (m,k)) by rotations R (N,3,3), translations T (N,3), scales S.
 
     S may be (N,) or (N,3). Returns (verts (N*n,3), faces (N*m,k), instance index per face)."""
     N = len(T)
+    if tag is not None:
+        RECORD.append((tag, np.array(base_v), np.array(base_f), np.array(R), np.array(T),
+                       None if S is None else np.array(S, dtype=float)))
     bv = base_v[None, :, :]
     if S is not None:
         S = np.asarray(S, dtype=float)

@@ -176,7 +176,7 @@ def inside(cen, margin=0.12):
     return (np.abs(cen[:, 0]) < T.HALF - margin) & (np.abs(cen[:, 1]) < T.HALF - margin)
 
 
-def scatter(base_list, rng, pts, nrms, scale, align=0.3):
+def scatter(base_list, rng, pts, nrms, scale, align=0.3, tag=None):
     """Instance a random choice of base meshes at pts. Returns merged v, f, per-face instance id."""
     choice = rng.integers(0, len(base_list), len(pts))
     vs, fs, ids, off = [], [], [], 0
@@ -187,7 +187,7 @@ def scatter(base_list, rng, pts, nrms, scale, align=0.3):
             continue
         up = (1 - align) * np.array([0, 0, 1.0]) + align * nrms[sel]
         R = C.frame_from_up(up, rng.uniform(0, 2 * np.pi, len(sel)))
-        v, f, inst = C.instance(bv, bf, R, pts[sel], scale[sel])
+        v, f, inst = C.instance(bv, bf, R, pts[sel], scale[sel], tag=None if tag is None else f"{tag}:{k}")
         vs.append(v)
         fs.append(f + off)
         ids.append(sel[inst])
@@ -223,7 +223,7 @@ def build(coll, terrain, seed=3):
     w = ok * (nz > 0.8) * (z > 0.55) * (sd < 0.3) * np.clip(patch * 3 + 0.65, 0, 1)
     pts, nn = C.sample_surface(v, tris, 6000, rng, weight=w)
     clumps = [grass_clump(rng) for _ in range(8)]
-    gv, gf, gid, n = scatter(clumps, rng, pts, nn, rng.uniform(0.6, 1.3, len(pts)), align=0.6)
+    gv, gf, gid, n = scatter(clumps, rng, pts, nn, rng.uniform(0.6, 1.3, len(pts)), align=0.6, tag="grass")
     face_var = rng.random(n)[gid]
     # blade height attribute per point (for darkening the base)
     gob = C.mesh_object("Grass", gv, gf, coll=coll, face_attrs={"leafvar": face_var})
@@ -236,7 +236,7 @@ def build(coll, terrain, seed=3):
     w = ok * (nz > 0.7) * (z > 0.45) * (sd < 0.3) * np.clip(-patch * 2 + 0.7, 0.05, 1)
     pts, nn = C.sample_surface(v, tris, 340, rng, weight=w)
     ferns = [fern_clump(rng) for _ in range(6)]
-    fv, ff, fid, n = scatter(ferns, rng, pts, nn, rng.uniform(0.75, 1.35, len(pts)), align=0.4)
+    fv, ff, fid, n = scatter(ferns, rng, pts, nn, rng.uniform(0.75, 1.35, len(pts)), align=0.4, tag="fern")
     fob = C.mesh_object("Ferns", fv, ff, coll=coll, face_attrs={"leafvar": rng.random(n)[fid],
                                                                  "leaftone": np.zeros(len(ff))})
     set_sway(fob, fv, ff, fid, pts, 0.6)
@@ -249,7 +249,7 @@ def build(coll, terrain, seed=3):
     balls = []
     for _ in range(6):
         balls.append(leaf_ball(rng, int(rng.integers(700, 1300)), rng.uniform(0.35, 0.6)))
-    bv, bf, bid, n = scatter(balls, rng, pts, nn, rng.uniform(0.8, 1.5, len(pts)), align=0.1)
+    bv, bf, bid, n = scatter(balls, rng, pts, nn, rng.uniform(0.8, 1.5, len(pts)), align=0.1, tag="shrub")
     nl = len(bf) // 12
     bob = C.mesh_object("Shrubs", bv, bf, coll=coll,
                         face_attrs={"leafvar": np.repeat(rng.random(nl), 12) * 0.8,
@@ -273,10 +273,10 @@ def build(coll, terrain, seed=3):
     w = ok * (nz > 0.55) * (z < -0.9) * (sd > 0.4)
     pts, nn = C.sample_surface(v, tris, 9000, rng, weight=w)
     rocks = [rock_mesh(rng) for _ in range(8)]
-    pv, pf, pid, n = scatter(rocks, rng, pts, nn, rng.uniform(0.015, 0.055, len(pts)) * (1 + 2 * (rng.random(len(pts)) < 0.06)), align=0.8)
+    pv, pf, pid, n = scatter(rocks, rng, pts, nn, rng.uniform(0.015, 0.055, len(pts)) * (1 + 2 * (rng.random(len(pts)) < 0.06)), align=0.8, tag="pebble")
     w = ok * (z < -0.35) * (z > -2.2) * (sd < 0.5)
     pts2, nn2 = C.sample_surface(v, tris, 90, rng, weight=w)
-    bv2, bf2, bid2, n2 = scatter(rocks, rng, pts2, nn2, rng.uniform(0.08, 0.24, len(pts2)), align=0.5)
+    bv2, bf2, bid2, n2 = scatter(rocks, rng, pts2, nn2, rng.uniform(0.08, 0.24, len(pts2)), align=0.5, tag="boulder")
     allv = np.concatenate([pv, bv2])
     allf = np.concatenate([pf, bf2 + len(pv)])
     var = np.concatenate([rng.random(n)[pid], rng.random(n2)[bid2]])
@@ -355,5 +355,5 @@ def ivy(terrain, rng, n_clusters=70):
                 travelled += 0.045
     P, U, S = np.array(P), np.array(U), np.array(S)
     R = C.frame_from_up(U, rng.uniform(0, 2 * np.pi, len(P)))
-    v, f, inst = C.instance(lv, lf, R, P, S)
+    v, f, inst = C.instance(lv, lf, R, P, S, tag="ivy")
     return v, f, len(P), strands

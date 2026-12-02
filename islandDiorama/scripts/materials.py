@@ -31,8 +31,8 @@ def caustics(g, pos, t, nz, z, strength=1.0):
     return g.mul(g.mul(c, under), g.mul(facing, strength))
 
 
-def terrain_material():
-    mat, g = new_material("M_Island")
+def terrain_material(caustics_on=True, name="M_Island"):
+    mat, g = new_material(name)
     pos = g.coord("Object")
     X, Y, Z = g.xyz(pos)
     nrm = g.geo("Normal")
@@ -103,8 +103,9 @@ def terrain_material():
     col = g.mix(algae, col, H("#55633a"))
 
     # ---- caustics -------------------------------------------------------------
-    k = g.add(1.0, g.mul(caustics(g, pos, t, nz, Z), 1.3))
-    col = g.mix(1.0, col, g.combine(k, k, k), blend="MULTIPLY", clamp=False)
+    if caustics_on:
+        k = g.add(1.0, g.mul(caustics(g, pos, t, nz, Z), 1.3))
+        col = g.mix(1.0, col, g.combine(k, k, k), blend="MULTIPLY", clamp=False)
 
     # ---- bump --------------------------------------------------------------------
     fine = g.noise(pos, scale=7.0, detail=8, rough=0.6)

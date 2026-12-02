@@ -135,6 +135,10 @@ def main():
         import animate
         report.update(animate.build(scene, C.collection("Animated")))
 
+    if "web" in parts:
+        import web_export
+        report.update(web_export.export(o.get("webdir", os.path.join(C.ROOT, "web", "data"))))
+
     path = C.save(o["out"])
     report["blend"] = path
     report["seconds"] = round(time.time() - t0, 1)

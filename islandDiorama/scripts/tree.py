@@ -184,7 +184,7 @@ def leaves_for(branches, rng, per_twig=(80, 110), size=(0.085, 0.13), cluster=0.
     U = np.concatenate(U)
     S = np.concatenate(S)
     R = C.frame_from_up(U, rng.uniform(0, 2 * np.pi, len(P)))
-    v, f, inst = C.instance(base_v, base_f, R, P, S)
+    v, f, inst = C.instance(base_v, base_f, R, P, S, tag="leaf")
     return v, f, inst, P
 
 
