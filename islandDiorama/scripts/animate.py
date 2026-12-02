@@ -268,9 +268,9 @@ def camera_move(cam, scene, seconds=10.0, orbit_start=5.0, orbit_deg=35.0, targe
     pivot.keyframe_insert("rotation_euler", index=2, frame=end)
     cam.data.ortho_scale = o0
     cam.data.keyframe_insert("ortho_scale", frame=1)
-    cam.data.ortho_scale = o0 * 0.94
+    cam.data.ortho_scale = o0 * 0.95
     cam.data.keyframe_insert("ortho_scale", frame=int(orbit_start * FPS))
-    cam.data.ortho_scale = o0 * 0.97
+    cam.data.ortho_scale = o0 * 0.98
     cam.data.keyframe_insert("ortho_scale", frame=end)
     scene.frame_start = 1
     scene.frame_end = end

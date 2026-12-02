@@ -60,7 +60,7 @@ def setup_render(scene):
     scene.render.use_persistent_data = True
 
 
-def setup_camera(scene, az_deg=-45.0, el_deg=30.0, target=(0.0, 0.0, 2.3), ortho=17.0):
+def setup_camera(scene, az_deg=-45.0, el_deg=30.0, target=(0.0, 0.0, 2.2), ortho=18.6):
     cam_data = bpy.data.cameras.new("Cam")
     cam_data.type = "ORTHO"
     cam_data.ortho_scale = ortho

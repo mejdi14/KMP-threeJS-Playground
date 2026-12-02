@@ -154,9 +154,16 @@ def world(bg_hex="#1d3a3f", sky=(0.52, 0.64, 0.80), sky_strength=1.5):
     b_cam = nt.nodes.new("ShaderNodeBackground")
     b_cam.inputs["Color"].default_value = H(bg_hex)
     b_cam.inputs["Strength"].default_value = 1.0
+    b_refl = nt.nodes.new("ShaderNodeBackground")
+    b_refl.inputs["Color"].default_value = (0.30, 0.42, 0.47, 1)
+    b_refl.inputs["Strength"].default_value = 1.0
+    gmix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Glossy Ray"], gmix.inputs[0])
+    nt.links.new(b_sky.outputs[0], gmix.inputs[1])
+    nt.links.new(b_refl.outputs[0], gmix.inputs[2])
     mix = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(lp.outputs["Is Camera Ray"], mix.inputs[0])
-    nt.links.new(b_sky.outputs[0], mix.inputs[1])
+    nt.links.new(gmix.outputs[0], mix.inputs[1])
     nt.links.new(b_cam.outputs[0], mix.inputs[2])
     nt.links.new(mix.outputs[0], out.inputs["Surface"])
     return w
