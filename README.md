@@ -52,3 +52,4 @@ To build another short, implement `FilmShot` in `webApp/src/jsMain/kotlin` with 
 | Audio | Seeded filtered noise and shaped oscillators synthesize wind and birds. Time-coded transients add soft steps and landing detail. The score uses 48 kHz stereo PCM before encoding. |
 
 See [REFERENCE.md](REFERENCE.md) for the source study and [PROGRESS.md](PROGRESS.md) for integration and visual review notes.
+# KMP-threeJS-Playground
