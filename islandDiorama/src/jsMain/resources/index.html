@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Island Diorama 3D</title>
+    <link rel="artifact-thumbnail" href="thumb.jpg" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600&family=Instrument+Sans:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<canvas id="stage" tabindex="0" aria-label="Interactive 3D island diorama. Drag to orbit, scroll or pinch to zoom."></canvas>
+<header class="title">
+  <span class="eyebrow">Procedural · Three.js</span>
+  <h1>Island Diorama</h1>
+  <p>Drag to orbit, scroll or pinch to zoom, right-drag to pan.</p>
+</header>
+<div class="hint" id="stats"></div>
+<div class="loading" id="loading"><div><span id="loadtext">Loading island · 0%</span><span class="bar"><i id="loadbar"></i></span></div></div>
+<nav class="controls" aria-label="View controls">
+  <button id="btn-reset" type="button">Isometric view</button>
+  <button id="btn-orbit" type="button" aria-pressed="false">Auto-rotate</button>
+  <button id="btn-pause" type="button" aria-pressed="false">Pause motion</button>
+</nav>
+
+<script src="island-diorama.js"></script>
+</body>
+</html>

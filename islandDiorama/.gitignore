@@ -1,4 +1,4 @@
 blend/
 renders/
 __pycache__/
-web/data/
+build/

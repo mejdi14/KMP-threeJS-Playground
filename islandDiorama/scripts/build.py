@@ -137,7 +137,7 @@ def main():
 
     if "web" in parts:
         import web_export
-        report.update(web_export.export(o.get("webdir", os.path.join(C.ROOT, "web", "data"))))
+        report.update(web_export.export(o.get("webdir", os.path.join(C.ROOT, "src", "jsMain", "resources", "data"))))
 
     path = C.save(o["out"])
     report["blend"] = path
