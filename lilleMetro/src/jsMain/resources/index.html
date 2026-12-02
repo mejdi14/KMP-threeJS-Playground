@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Littlest Lille — Mini Métro Diorama</title>
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+    <div id="canvas-root"></div>
+
+    <div id="loading-overlay" class="loading-overlay">
+        <div class="loading-card">
+            <span class="metro-badge">M</span>
+            <span>Loading Littlest Lille…</span>
+        </div>
+    </div>
+
+    <div class="hud-top-left">
+        <div class="pill title-pill">
+            <span class="metro-badge">M</span>
+            <span class="line-badge">1</span>
+            <span class="title-text">Littlest Lille</span>
+        </div>
+    </div>
+
+    <div class="hud-top-right">
+        <button id="btn-mood" class="pill-btn" title="Switch lighting mood">☀️ Daylight</button>
+        <button id="btn-play" class="pill-btn" title="Pause or resume VAL 208 metro">⏸ Pause</button>
+        <button id="btn-cam" class="pill-btn" title="Cycle camera angle">🎥 Overview</button>
+    </div>
+
+    <div class="hud-bottom">
+        <div class="pill hint-pill">
+            Drag to orbit · Scroll to zoom · Right-drag to pan · VAL 208 loops continuously around the block
+        </div>
+    </div>
+
+    <script src="lille-metro.js"></script>
+</body>
+</html>

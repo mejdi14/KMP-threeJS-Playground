@@ -1,0 +1,157 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #bfe3dd;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: #1f2429;
+    user-select: none;
+}
+
+#canvas-root {
+    position: fixed;
+    inset: 0;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.loading-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(191, 227, 221, 0.85);
+    backdrop-filter: blur(8px);
+    z-index: 30;
+    transition: opacity 0.45s ease;
+}
+
+.loading-overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.loading-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 10px 30px rgba(25, 42, 52, 0.14);
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.hud-top-left {
+    position: fixed;
+    top: 18px;
+    left: 18px;
+    z-index: 10;
+}
+
+.hud-top-right {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+}
+
+.hud-bottom {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+}
+
+.pill, .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow: 0 6px 20px rgba(24, 40, 50, 0.12);
+    font-size: 13px;
+    font-weight: 600;
+    color: #1f2429;
+}
+
+.pill-btn {
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.pill-btn:hover {
+    background: rgba(255, 255, 255, 0.96);
+    transform: translateY(-1px);
+}
+
+.pill-btn:active {
+    transform: translateY(0);
+}
+
+.metro-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    background: #e30613;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: -0.5px;
+}
+
+.line-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #f5c400;
+    color: #1f2429;
+    font-weight: 800;
+    font-size: 12px;
+}
+
+.title-text {
+    letter-spacing: -0.01em;
+}
+
+.hint-pill {
+    font-weight: 500;
+    font-size: 12px;
+    color: #36414a;
+}
+
+@media (max-width: 640px) {
+    .hud-top-right {
+        top: auto;
+        bottom: 58px;
+        right: 50%;
+        transform: translateX(50%);
+    }
+    .hint-pill {
+        display: none;
+    }
+}

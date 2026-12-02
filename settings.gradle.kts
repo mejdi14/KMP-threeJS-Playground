@@ -29,3 +29,6 @@ dependencyResolutionManagement {
 
 include(":shared")
 include(":webApp")
+include(":kyotoGarden")
+include(":lagoonDrift")
+include(":lilleMetro")

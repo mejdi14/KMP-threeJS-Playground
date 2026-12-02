@@ -1,0 +1,94 @@
+{
+  "photos": [
+    {
+      "file": "photos/val208_exterior.jpg",
+      "title": "File:Ligne 1 du métro de Lille Métropole - Garage-atelier des Quatre Cantons (01).JPG",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Ligne_1_du_m%C3%A9tro_de_Lille_M%C3%A9tropole_-_Garage-atelier_des_Quatre_Cantons_(01).JPG",
+      "license": "GFDL 1.2",
+      "artist": "Jérémy-Günther-Heinz Jähnick",
+      "size_kb": 355.6
+    },
+    {
+      "file": "photos/val208_front_depot.jpg",
+      "title": "File:Ligne 1 du métro de Lille Métropole - Garage du CHR B-Calmette (01).JPG",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Ligne_1_du_m%C3%A9tro_de_Lille_M%C3%A9tropole_-_Garage_du_CHR_B-Calmette_(01).JPG",
+      "license": "GFDL 1.2",
+      "artist": "Jérémy-Günther-Heinz Jähnick",
+      "size_kb": 348.1
+    },
+    {
+      "file": "photos/val208_interior.jpg",
+      "title": "File:Inside VAL 208 (Lille Metro).jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Inside_VAL_208_(Lille_Metro).jpg",
+      "license": "CC BY-SA 3.0",
+      "artist": "Twilight-Brawl",
+      "size_kb": 120.1
+    },
+    {
+      "file": "photos/alstom_boa_triolo.jpg",
+      "title": "File:Alstom Metropolis BOA 218 - Triolo.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Alstom_Metropolis_BOA_218_-_Triolo.jpg",
+      "license": "CC BY 4.0",
+      "artist": "Bmazerolles",
+      "size_kb": 524.3
+    },
+    {
+      "file": "photos/viaduct_quatre_cantons.jpg",
+      "title": "File:Villeneuve d'Ascq.- Station Quatre Cantons - Grand Stade (Lille-metro).jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Villeneuve_d%27Ascq.-_Station_Quatre_Cantons_-_Grand_Stade_(Lille-metro).jpg",
+      "license": "CC BY 4.0",
+      "artist": "Pierre André Leclercq",
+      "size_kb": 137.7
+    },
+    {
+      "file": "photos/station_porte_darras.jpg",
+      "title": "File:Ligne 2 du métro de Lille-Métropole - Station Porte d'Arras (01).JPG",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Ligne_2_du_m%C3%A9tro_de_Lille-M%C3%A9tropole_-_Station_Porte_d%27Arras_(01).JPG",
+      "license": "GFDL 1.2",
+      "artist": "Jérémy-Günther-Heinz Jähnick",
+      "size_kb": 296.5
+    },
+    {
+      "file": "photos/lille_beffroi.jpg",
+      "title": "File:Lille beffroi hotel de ville.jpg",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lille_beffroi_hotel_de_ville.jpg",
+      "license": "CC BY-SA 4.0",
+      "artist": "Velvet",
+      "size_kb": 612.7
+    }
+  ],
+  "assets": [
+    {
+      "file": "assets/evening_road_01_puresky_1k.hdr",
+      "id": "evening_road_01_puresky",
+      "type": "HDRI (1K, CC0)",
+      "source_url": "https://polyhaven.com/a/evening_road_01_puresky",
+      "license": "CC0",
+      "size_kb": 1278.6
+    },
+    {
+      "file": "assets/brick/",
+      "id": "red_brick_03",
+      "type": "PBR Texture Set 1K (brick, CC0)",
+      "maps": [
+        "assets/brick/red_brick_03_diffuse.jpg (678 KB)",
+        "assets/brick/red_brick_03_nor_gl.jpg (933 KB)",
+        "assets/brick/red_brick_03_rough.jpg (279 KB)"
+      ],
+      "source_url": "https://polyhaven.com/a/red_brick_03",
+      "license": "CC0"
+    },
+    {
+      "file": "assets/concrete/",
+      "id": "preconcrete_wall_001",
+      "type": "PBR Texture Set 1K (concrete, CC0)",
+      "maps": [
+        "assets/concrete/preconcrete_wall_001_diffuse.jpg (203 KB)",
+        "assets/concrete/preconcrete_wall_001_nor_gl.jpg (174 KB)",
+        "assets/concrete/preconcrete_wall_001_rough.jpg (138 KB)"
+      ],
+      "source_url": "https://polyhaven.com/a/preconcrete_wall_001",
+      "license": "CC0"
+    }
+  ]
+}
