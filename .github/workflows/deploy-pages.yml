@@ -1,4 +1,7 @@
-name: Deploy Littlest Lille to GitHub Pages
+name: Deploy to GitHub Pages
+
+# One Pages site per repository: the playground app (island home screen) at the root,
+# Littlest Lille under /lille-metro/.
 
 on:
   push:
@@ -30,8 +33,16 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Littlest Lille (:lilleMetro:jsBrowserDistribution)
-        run: ./gradlew :lilleMetro:jsBrowserDistribution --no-daemon
+      - name: Build the playground app and Littlest Lille
+        run: ./gradlew :webApp:jsBrowserDistribution :lilleMetro:jsBrowserDistribution --no-daemon
+
+      - name: Assemble the site
+        run: |
+          mkdir -p site/lille-metro
+          cp -R webApp/build/dist/js/productionExecutable/. site/
+          cp -R lilleMetro/build/dist/js/productionExecutable/. site/lille-metro/
+          find site -name "*.map" -delete
+          touch site/.nojekyll
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -39,7 +50,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: lilleMetro/build/dist/js/productionExecutable
+          path: site
 
   deploy:
     environment:
