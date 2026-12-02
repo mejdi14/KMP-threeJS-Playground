@@ -105,6 +105,7 @@ renderer.setClearColor(0x1d3a3f, 1);
 
 const scene = new THREE.Scene();
 window.__scene = scene;
+window.__view = () => ({ camera, controls });
 const camera = new THREE.PerspectiveCamera(22, 1, 1, 400);
 const TARGET = new THREE.Vector3(0, 2.0, 0);
 const ISO_DIR = new THREE.Vector3(0.612, 0.5, 0.612).normalize();
@@ -135,6 +136,10 @@ scene.add(sun, sun.target);
 
 // ---------------------------------------------------------------- shader snippets
 const CAUSTIC_GLSL = /* glsl */`
+#define WATER_E 4.496
+#define WATER_B -2.99
+#define WATER_SIGMA vec3(0.62, 0.105, 0.15)
+#define WATER_SCATTER vec3(0.006, 0.17, 0.145)
 uniform float uTime;
 varying vec3 vWPos;
 float caustic(vec2 uv, float time) {
@@ -186,15 +191,32 @@ function patchCaustics(mat) {
       .replace("#include <common>", "#include <common>\n" + CAUSTIC_GLSL)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 wn = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
-        float under = smoothstep(0.03, -0.3, vWPos.y);
-        float facing = 0.2 + 0.8 * smoothstep(-0.2, 0.9, wn.y);
+        float inBox = step(abs(vWPos.x), WATER_E + 0.02) * step(abs(vWPos.z), WATER_E + 0.02);
+        float under = smoothstep(0.015, -0.1, vWPos.y) * inBox;
+        float facing = 0.25 + 0.75 * smoothstep(-0.2, 0.9, wn.y);
         float cz = caustic(vWPos.xz, uTime * 0.55) * under * facing;
-        diffuseColor.rgb *= 1.0 + 1.6 * cz;
-        float depth = max(-vWPos.y, 0.0);
-        float absorbV = (1.0 - exp(-depth * 0.85)) * under;`)
+        diffuseColor.rgb *= 1.0 + 1.7 * cz * exp(-max(-vWPos.y, 0.0) * 0.22);
+        float foamBand = (1.0 - smoothstep(0.0, 0.05, abs(vWPos.y + 0.004))) * inBox;
+        float foamN = 0.5 + 0.5 * sin(vWPos.x * 17.0 + uTime * 1.3) * sin(vWPos.z * 15.0 - uTime * 1.1);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 0.92), foamBand * smoothstep(0.3, 0.9, foamN) * 0.6);`)
       .replace("#include <opaque_fragment>", `
-        outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.32, 0.86, 0.76), under);
-        outgoingLight = mix(outgoingLight, vec3(0.0, 0.085, 0.075), absorbV * 0.72);
+        if (under > 0.0) {
+          // light is absorbed along the whole path through the water: down from the surface, then out to the eye
+          vec3 ro = cameraPosition;
+          vec3 rd = normalize(vWPos - ro);
+          float tFrag = length(vWPos - ro);
+          vec3 inv = 1.0 / rd;
+          vec3 t0 = (vec3(-WATER_E, WATER_B, -WATER_E) - ro) * inv;
+          vec3 t1 = (vec3(WATER_E, 0.0, WATER_E) - ro) * inv;
+          vec3 tmn = min(t0, t1);
+          float tIn = max(max(tmn.x, tmn.y), tmn.z);
+          float L = max(tFrag - max(tIn, 0.0), 0.0);
+          float d = max(-vWPos.y, 0.0);
+          vec3 lit = outgoingLight * exp(-WATER_SIGMA * d * 0.9);
+          vec3 T = exp(-WATER_SIGMA * L);
+          vec3 inscatter = WATER_SCATTER * (1.0 - exp(-L * 0.3));
+          outgoingLight = mix(outgoingLight, lit * T + inscatter, under);
+        }
         #include <opaque_fragment>`);
   };
   return mat;
@@ -383,20 +405,67 @@ function tileableNormalMap(size = 256) {
   tex.needsUpdate = true;
   return tex;
 }
+function skyEnvironment(sunDir) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const sky = new THREE.Scene();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    vertexShader: "varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `varying vec3 vDir;
+      void main() {
+        float h = vDir.y;
+        vec3 c = mix(vec3(0.62, 0.74, 0.82), vec3(0.20, 0.38, 0.64), smoothstep(0.0, 0.75, h));
+        c = mix(c, vec3(0.10, 0.20, 0.21), smoothstep(0.0, -0.25, h));
+        gl_FragColor = vec4(c * 1.15, 1.0);
+      }`,
+  }));
+  sky.add(dome);
+  const disc = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(40, 36, 30) }));
+  disc.position.copy(sunDir).multiplyScalar(9);
+  sky.add(disc);
+  const env = pmrem.fromScene(sky, 0.0).texture;
+  pmrem.dispose();
+  return env;
+}
+
 let waterNormal;
-function buildWater() {
+function buildWater(sunDir) {
   const E = 4.496, B = -2.99;
-  waterNormal = tileableNormalMap();
-  waterNormal.repeat.set(3, 3);
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(E * 2, E * 2),
-    new THREE.MeshStandardMaterial({ color: 0x031c1a, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.3,
-      depthWrite: false, normalMap: waterNormal, normalScale: new THREE.Vector2(0.35, 0.35) }));
+  const topMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, metalness: 0, roughness: 0.035, transmission: 1, ior: 1.333, thickness: 0.6,
+    specularIntensity: 1, envMap: skyEnvironment(sunDir), envMapIntensity: 0.45,
+  });
+  topMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = time;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", `#include <common>
+        uniform float uTime;
+        float wH(vec2 p, float t) {
+          return 0.0045 * sin(dot(p, vec2(0.83, 0.55)) * 3.1 + t * 1.4 + sin(p.y * 0.9 + t * 0.3))
+               + 0.0040 * sin(dot(p, vec2(-0.47, 0.88)) * 4.3 + t * 1.9 + sin(p.x * 1.1 - t * 0.4))
+               + 0.0030 * sin(dot(p, vec2(0.62, -0.78)) * 6.7 + t * 2.6)
+               + 0.0022 * sin(dot(p, vec2(-0.95, -0.31)) * 9.4 + t * 3.3)
+               + 0.0016 * sin(dot(p, vec2(0.21, 0.98)) * 13.1 + t * 4.1);
+        }`)
+      .replace("#include <beginnormal_vertex>", `
+        float h0 = wH(position.xy, uTime);
+        float hx = wH(position.xy + vec2(0.02, 0.0), uTime);
+        float hy = wH(position.xy + vec2(0.0, 0.02), uTime);
+        vec3 objectNormal = normalize(vec3(-(hx - h0) / 0.02, -(hy - h0) / 0.02, 1.0));
+        #ifdef USE_TANGENT
+          vec3 objectTangent = vec3(tangent.xyz);
+        #endif`)
+      .replace("#include <begin_vertex>", "vec3 transformed = vec3(position.xy, position.z + h0);");
+  };
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(E * 2, E * 2, 160, 160), topMat);
   top.rotation.x = -Math.PI / 2;
-  top.position.y = 0;
-  top.renderOrder = 2;
+  top.receiveShadow = false;
   scene.add(top);
+
+  // glass walls: a faint tint plus a bright rim, the colour itself comes from absorption in the seabed shader
   const sides = new THREE.Group();
-  const sideMat = new THREE.MeshBasicMaterial({ color: 0x0a4a44, transparent: true, opacity: 0.28, depthWrite: false });
+  const sideMat = new THREE.MeshPhysicalMaterial({ color: 0x9fe8dc, roughness: 0.05, metalness: 0, transparent: true,
+    opacity: 0.07, envMap: topMat.envMap, envMapIntensity: 0.6, depthWrite: false });
   const H = -B;
   for (let k = 0; k < 4; k++) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(E * 2, H), sideMat);
@@ -406,6 +475,10 @@ function buildWater() {
     p.renderOrder = 1;
     sides.add(p);
   }
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(E * 2, H, E * 2)),
+    new THREE.LineBasicMaterial({ color: 0xd8fbf3, transparent: true, opacity: 0.55 }));
+  edges.position.y = B / 2;
+  sides.add(edges);
   scene.add(sides);
   top.name = "water-top";
   sides.name = "water-sides";
@@ -467,7 +540,7 @@ function buildFish() {
   v.push([-0.48, 0, 0], [-0.72, 0, 0.17], [-0.66, 0, 0], [-0.72, 0, -0.17]);
   f.push([base, base + 1, base + 2, base + 3]);
   const vs = v.map(p => p.map(c => c * 0.2));
-  const mat = new THREE.MeshStandardMaterial({ color: 0x5a6e72, roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide });
+  const mat = patchCaustics(new THREE.MeshStandardMaterial({ color: 0x8a9ea0, roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide }));
   const rnd = mulberry(31);
   for (let i = 0; i < 11; i++) {
     const m = meshFromArrays(vs, f, mat, false);
@@ -591,7 +664,7 @@ async function boot() {
   const treeBase = new THREE.Vector3(...m.tree_base);
   let tris = buildStatic(m);
   tris += buildInstances(m, treeBase);
-  buildWater();
+  buildWater(sd);
   buildGulls();
   buildFish();
   buildFallingLeaves();
